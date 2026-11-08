@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import logo from '../../image.jpg';
 
 export default function AuthLayout({ title, subtitle, children, footer }) {
   return (
@@ -8,8 +9,7 @@ export default function AuthLayout({ title, subtitle, children, footer }) {
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_15%_15%,rgba(249,115,22,0.35),transparent_55%)]" />
           <div className="relative">
             <Link to="/" className="inline-flex items-center gap-2">
-              <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-500 text-lg font-black">T</span>
-              <span className="text-2xl font-black tracking-tight">Tripti</span>
+              <img src={logo} alt="Tripti logo" className="h-16 w-24 object-contain" />
             </Link>
             <h2 className="mt-10 max-w-sm text-3xl font-black leading-tight">
               Good food, delivered with a smile.

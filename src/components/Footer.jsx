@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import logo from "../../image.jpg";
 
 export default function Footer() {
   return (
@@ -6,12 +7,7 @@ export default function Footer() {
       <div className="container-page grid gap-8 py-10 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <Link to="/" className="flex items-center gap-2">
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-600 text-lg font-black text-white">
-              T
-            </span>
-            <span className="text-xl font-black tracking-tight text-slate-900">
-              Tripti
-            </span>
+            <img src={logo} alt="Tripti logo" className="h-14 w-20 object-contain" />
           </Link>
           <p className="mt-3 max-w-xs text-sm text-slate-500">
             A complete food delivery demo built with React, PHP and MySQL on

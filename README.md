@@ -123,21 +123,6 @@ The API URL defaults to `http://localhost/tripti-api`. To override it, create `.
 VITE_API_URL=http://localhost/tripti-api
 ```
 
-## Demo accounts
-
-All demo passwords are `123456`.
-
-| Role | Email | Password |
-| --- | --- | --- |
-| Customer | `demo@tripti.com` | `123456` |
-| Restaurant (Spice Garden) | `owner@tripti.com` | `123456` |
-| Restaurant (Burger Hub) | `owner2@tripti.com` | `123456` |
-| Restaurant (Pizza Roma) | `owner3@tripti.com` | `123456` |
-| Restaurant (closed demo) | `owner4@tripti.com` | `123456` |
-| Rider | `rider@tripti.com` | `123456` |
-
-The seed data also includes 12 dishes and one sample order (`TRP-100001`) for the demo customer.
-
 ## Routes
 
 | Route | Purpose |

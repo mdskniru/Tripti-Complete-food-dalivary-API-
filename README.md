@@ -130,6 +130,7 @@ The API URL defaults to `http://localhost/tripti-api`. To override it, create `.
 VITE_API_URL=http://localhost/tripti-api
 ```
 
+<<<<<<< HEAD
 Setup adds approval fields to an existing database and keeps existing restaurant and rider accounts approved.
 The first setup also creates `admin@tripti.com` with password `123456` if there is no admin account.
 Set `TRIPTI_ADMIN_EMAIL` and `TRIPTI_ADMIN_PASSWORD` in the PHP environment before setup to use custom
@@ -151,6 +152,8 @@ All demo passwords are `123456`.
 
 The seed data also includes 12 dishes and one sample order (`TRP-100001`) for the demo customer.
 
+=======
+>>>>>>> 3f90c25c489c7cc61a6e87603198fdc69dcb4302
 ## Routes
 
 | Route | Purpose |

@@ -12,6 +12,7 @@ import OrderSuccess from './pages/OrderSuccess';
 import MyOrders from './pages/MyOrders';
 import RestaurantDashboard from './pages/RestaurantDashboard';
 import RiderDashboard from './pages/RiderDashboard';
+import AdminDashboard from './pages/AdminDashboard';
 import NotFound from './pages/NotFound';
 
 function ScrollToTop() {
@@ -80,6 +81,16 @@ export default function App() {
             element={
               <ProtectedRoute role="rider">
                 <RiderDashboard />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route path="/admin/login" element={<LoginPage role="admin" />} />
+          <Route
+            path="/admin/dashboard"
+            element={
+              <ProtectedRoute role="admin">
+                <AdminDashboard />
               </ProtectedRoute>
             }
           />

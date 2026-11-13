@@ -32,6 +32,9 @@ function find_food(PDO $pdo, int $id): ?array
 }
 
 $user = require_user(['restaurant']);
+if (($user['approval_status'] ?? 'approved') !== 'approved') {
+    fail('Your restaurant must be approved before you can manage its menu', 403);
+}
 $pdo = db();
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 

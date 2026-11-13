@@ -26,6 +26,16 @@ CREATE TABLE IF NOT EXISTS users (
   UNIQUE KEY uniq_users_email (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS admins (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  name VARCHAR(120) NOT NULL,
+  email VARCHAR(190) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uniq_admins_email (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS customer (
   Customer_Id VARCHAR(50) NOT NULL,
   user_id INT UNSIGNED NULL DEFAULT NULL,
@@ -50,6 +60,7 @@ CREATE TABLE IF NOT EXISTS restaurant (
   Restaurant_Address VARCHAR(255) NOT NULL DEFAULT '',
   logo LONGTEXT NULL,
   is_open TINYINT(1) NOT NULL DEFAULT 1,
+  status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (Restaurant_Id),
   UNIQUE KEY uniq_restaurant_email (Restaurant_Email)
@@ -63,6 +74,7 @@ CREATE TABLE IF NOT EXISTS rider (
   Rider_Phone VARCHAR(30) NOT NULL,
   Rider_Password VARCHAR(255) NOT NULL DEFAULT '',
   vehicle_type VARCHAR(40) NOT NULL DEFAULT 'Bike',
+  status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (Rider_Id),
   UNIQUE KEY uniq_rider_email (Rider_Email)
@@ -126,12 +138,15 @@ CREATE TABLE IF NOT EXISTS order_items (
 
 CREATE TABLE IF NOT EXISTS api_tokens (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  user_id INT UNSIGNED NOT NULL,
+  user_id INT UNSIGNED NULL DEFAULT NULL,
+  admin_id INT UNSIGNED NULL DEFAULT NULL,
   token_hash CHAR(64) NOT NULL,
   expires_at DATETIME NOT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uniq_tokens_hash (token_hash),
   KEY idx_tokens_user (user_id),
-  CONSTRAINT fk_tokens_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+  KEY idx_tokens_admin (admin_id),
+  CONSTRAINT fk_tokens_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+  CONSTRAINT fk_tokens_admin FOREIGN KEY (admin_id) REFERENCES admins (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

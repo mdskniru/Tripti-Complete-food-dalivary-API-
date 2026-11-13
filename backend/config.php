@@ -108,10 +108,20 @@ function current_user(): ?array
     }
 
     $stmt = db()->prepare(
-        'SELECT u.* FROM api_tokens t
-         JOIN users u ON u.id = t.user_id
-         WHERE t.token_hash = ? AND t.expires_at > NOW()
-         LIMIT 1'
+        "SELECT COALESCE(u.id, a.id) AS id, u.custom_id,
+                COALESCE(u.role, 'admin') AS role, COALESCE(u.name, a.name) AS name,
+                COALESCE(u.email, a.email) AS email, COALESCE(u.phone, '') AS phone,
+                COALESCE(u.address, '') AS address, COALESCE(u.restaurant_name, '') AS restaurant_name,
+                u.logo, COALESCE(u.is_open, 0) AS is_open, COALESCE(u.vehicle_type, '') AS vehicle_type,
+                COALESCE(u.created_at, a.created_at) AS created_at,
+                COALESCE(r.status, d.status, 'approved') AS approval_status
+         FROM api_tokens t
+         LEFT JOIN users u ON u.id = t.user_id
+         LEFT JOIN admins a ON a.id = t.admin_id
+         LEFT JOIN restaurant r ON r.user_id = u.id AND u.role = 'restaurant'
+         LEFT JOIN rider d ON d.user_id = u.id AND u.role = 'rider'
+         WHERE t.token_hash = ? AND t.expires_at > NOW() AND (u.id IS NOT NULL OR a.id IS NOT NULL)
+         LIMIT 1"
     );
     $stmt->execute([hash('sha256', $token)]);
     $row = $stmt->fetch();
@@ -141,6 +151,7 @@ function public_user(array $user): array
         'code' => $user['custom_id'] ?? '',
         'customId' => $user['custom_id'] ?? '',
         'role' => $user['role'],
+        'status' => $user['approval_status'] ?? 'approved',
         'name' => $user['name'],
         'email' => $user['email'],
         'phone' => $user['phone'],
@@ -198,6 +209,17 @@ function issue_token(int $userId): string
         'INSERT INTO api_tokens (user_id, token_hash, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 30 DAY))'
     );
     $stmt->execute([$userId, hash('sha256', $token)]);
+    db()->exec('DELETE FROM api_tokens WHERE expires_at < NOW()');
+    return $token;
+}
+
+function issue_admin_token(int $adminId): string
+{
+    $token = bin2hex(random_bytes(32));
+    $stmt = db()->prepare(
+        'INSERT INTO api_tokens (admin_id, token_hash, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 30 DAY))'
+    );
+    $stmt->execute([$adminId, hash('sha256', $token)]);
     db()->exec('DELETE FROM api_tokens WHERE expires_at < NOW()');
     return $token;
 }

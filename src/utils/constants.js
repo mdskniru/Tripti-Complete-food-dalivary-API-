@@ -10,10 +10,12 @@ export const ROLE_HOME = {
   customer: '/my-orders',
   restaurant: '/restaurant/dashboard',
   rider: '/rider/dashboard',
+  admin: '/admin/dashboard',
 };
 
 export const LOGIN_PATH = {
   customer: '/login',
   restaurant: '/restaurant/login',
   rider: '/rider/login',
+  admin: '/admin/login',
 };

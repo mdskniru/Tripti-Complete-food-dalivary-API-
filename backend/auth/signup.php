@@ -87,20 +87,22 @@ if ($role === 'customer') {
     $custStmt->execute([$customId, $userId, $name, $email, $phone, $passwordHash, $address]);
 } elseif ($role === 'restaurant') {
     $restStmt = $pdo->prepare(
-        'INSERT INTO restaurant (Restaurant_Id, user_id, Restaurant_Owner, Restaurant_Name, Restaurant_Email, Restaurant_Phone, Restaurant_Password, Restaurant_Address, logo, is_open)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        'INSERT INTO restaurant (Restaurant_Id, user_id, Restaurant_Owner, Restaurant_Name, Restaurant_Email, Restaurant_Phone, Restaurant_Password, Restaurant_Address, logo, is_open, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'pending\')
          ON DUPLICATE KEY UPDATE Restaurant_Owner = VALUES(Restaurant_Owner), Restaurant_Name = VALUES(Restaurant_Name), Restaurant_Phone = VALUES(Restaurant_Phone), Restaurant_Password = VALUES(Restaurant_Password), Restaurant_Address = VALUES(Restaurant_Address), logo = VALUES(logo), is_open = VALUES(is_open), user_id = VALUES(user_id)'
     );
     $restStmt->execute([$customId, $userId, $name, $restaurantName, $email, $phone, $passwordHash, $address, $logo !== '' ? $logo : null, 1]);
 } elseif ($role === 'rider') {
     $riderStmt = $pdo->prepare(
-        'INSERT INTO rider (Rider_Id, user_id, Rider_Name, Rider_Email, Rider_Phone, Rider_Password, vehicle_type)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        'INSERT INTO rider (Rider_Id, user_id, Rider_Name, Rider_Email, Rider_Phone, Rider_Password, vehicle_type, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, \'pending\')
          ON DUPLICATE KEY UPDATE Rider_Name = VALUES(Rider_Name), Rider_Phone = VALUES(Rider_Phone), Rider_Password = VALUES(Rider_Password), vehicle_type = VALUES(vehicle_type), user_id = VALUES(user_id)'
     );
     $riderStmt->execute([$customId, $userId, $name, $email, $phone, $passwordHash, $vehicleType]);
 }
-$userStmt = $pdo->prepare('SELECT * FROM users WHERE id = ?');
+$userStmt = $pdo->prepare("SELECT u.*, COALESCE(r.status, d.status, 'approved') AS approval_status
+    FROM users u LEFT JOIN restaurant r ON r.user_id = u.id AND u.role = 'restaurant'
+    LEFT JOIN rider d ON d.user_id = u.id AND u.role = 'rider' WHERE u.id = ?");
 $userStmt->execute([$userId]);
 $user = $userStmt->fetch();
 $token = issue_token($userId);

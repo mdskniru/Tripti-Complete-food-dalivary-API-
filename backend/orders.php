@@ -90,9 +90,9 @@ if ($method === 'GET') {
     }
 
     $available = $pdo->prepare(
-        ORDER_BASE_SELECT . " WHERE o.status = 'Ready for Pickup' AND o.rider_id IS NULL ORDER BY o.created_at ASC"
+        ORDER_BASE_SELECT . " WHERE o.status = 'Ready for Pickup' AND o.rider_id IS NULL AND r.role = 'restaurant' AND (SELECT status FROM restaurant WHERE user_id = r.id) = 'approved' AND ? = 'approved' ORDER BY o.created_at ASC"
     );
-    $available->execute();
+    $available->execute([$user['approval_status'] ?? 'approved']);
 
     $mine = $pdo->prepare(ORDER_BASE_SELECT . ' WHERE o.rider_id = ? ORDER BY o.created_at DESC');
     $mine->execute([(string) ($user['custom_id'] ?? (string) $user['id'])]);
@@ -137,8 +137,9 @@ if ($method === 'POST') {
 
     $placeholders = implode(',', array_fill(0, count($qtyByFood), '?'));
     $stmt = $pdo->prepare(
-        "SELECT f.*, u.is_open, u.restaurant_name FROM foods f
-         LEFT JOIN users u ON u.custom_id = f.restaurant_id WHERE f.id IN ($placeholders)"
+        "SELECT f.*, u.is_open, u.restaurant_name, r.status AS restaurant_status FROM foods f
+         LEFT JOIN users u ON u.custom_id = f.restaurant_id
+         LEFT JOIN restaurant r ON r.user_id = u.id WHERE f.id IN ($placeholders)"
     );
     $stmt->execute(array_keys($qtyByFood));
     $foods = $stmt->fetchAll();
@@ -152,6 +153,9 @@ if ($method === 'POST') {
     $subtotal = 0.0;
 
     foreach ($foods as $food) {
+        if (($food['restaurant_status'] ?? 'approved') !== 'approved') {
+            fail('This restaurant is not approved to accept orders', 409);
+        }
         if (!(bool) $food['is_open']) {
             fail($food['restaurant_name'] . ' is closed right now', 409);
         }
@@ -239,6 +243,9 @@ if ($method === 'POST') {
 if ($method === 'PATCH' || $method === 'PUT') {
     if (!in_array($user['role'], ['restaurant', 'rider'], true)) {
         fail('You cannot change order status', 403);
+    }
+    if (($user['approval_status'] ?? 'approved') !== 'approved') {
+        fail('Your account must be approved before managing deliveries', 403);
     }
 
     $data = body();

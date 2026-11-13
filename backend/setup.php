@@ -33,6 +33,15 @@ $tables = [
         PRIMARY KEY (id),
         UNIQUE KEY uniq_users_email (email)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    "CREATE TABLE IF NOT EXISTS admins (
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+        name VARCHAR(120) NOT NULL,
+        email VARCHAR(190) NOT NULL,
+        password_hash VARCHAR(255) NOT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uniq_admins_email (email)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     "CREATE TABLE IF NOT EXISTS customer (
         Customer_Id VARCHAR(50) NOT NULL,
         user_id INT UNSIGNED NULL DEFAULT NULL,
@@ -56,6 +65,7 @@ $tables = [
         Restaurant_Address VARCHAR(255) NOT NULL DEFAULT '',
         logo LONGTEXT NULL,
         is_open TINYINT(1) NOT NULL DEFAULT 1,
+        status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (Restaurant_Id),
         UNIQUE KEY uniq_restaurant_email (Restaurant_Email)
@@ -68,6 +78,7 @@ $tables = [
         Rider_Phone VARCHAR(30) NOT NULL,
         Rider_Password VARCHAR(255) NOT NULL DEFAULT '',
         vehicle_type VARCHAR(40) NOT NULL DEFAULT 'Bike',
+        status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (Rider_Id),
         UNIQUE KEY uniq_rider_email (Rider_Email)
@@ -127,19 +138,54 @@ $tables = [
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     "CREATE TABLE IF NOT EXISTS api_tokens (
         id INT UNSIGNED NOT NULL AUTO_INCREMENT,
-        user_id INT UNSIGNED NOT NULL,
+        user_id INT UNSIGNED NULL DEFAULT NULL,
+        admin_id INT UNSIGNED NULL DEFAULT NULL,
         token_hash CHAR(64) NOT NULL,
         expires_at DATETIME NOT NULL,
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (id),
         UNIQUE KEY uniq_tokens_hash (token_hash),
         KEY idx_tokens_user (user_id),
-        CONSTRAINT fk_tokens_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+        KEY idx_tokens_admin (admin_id),
+        CONSTRAINT fk_tokens_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+        CONSTRAINT fk_tokens_admin FOREIGN KEY (admin_id) REFERENCES admins (id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
 ];
 
 foreach ($tables as $sql) {
     $pdo->exec($sql);
+}
+
+// Move legacy admin accounts and their sessions out of users without invalidating active tokens.
+$roleColumn = $pdo->query("SHOW COLUMNS FROM users LIKE 'role'")->fetch();
+$tokenAdminColumn = $pdo->query("SHOW COLUMNS FROM api_tokens LIKE 'admin_id'")->fetch();
+if (!$tokenAdminColumn) {
+    $pdo->exec('ALTER TABLE api_tokens ADD admin_id INT UNSIGNED NULL DEFAULT NULL AFTER user_id');
+    $pdo->exec('ALTER TABLE api_tokens ADD KEY idx_tokens_admin (admin_id)');
+}
+$tokenUserColumn = $pdo->query("SHOW COLUMNS FROM api_tokens LIKE 'user_id'")->fetch();
+if ($tokenUserColumn && strtoupper((string) $tokenUserColumn['Null']) === 'NO') {
+    $pdo->exec('ALTER TABLE api_tokens MODIFY user_id INT UNSIGNED NULL DEFAULT NULL');
+}
+$adminTokenConstraint = $pdo->query("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'api_tokens' AND CONSTRAINT_NAME = 'fk_tokens_admin'")->fetchColumn();
+if (!(int) $adminTokenConstraint) {
+    $pdo->exec('ALTER TABLE api_tokens ADD CONSTRAINT fk_tokens_admin FOREIGN KEY (admin_id) REFERENCES admins (id) ON DELETE CASCADE');
+}
+if ($roleColumn && strpos((string) $roleColumn['Type'], "'admin'") !== false) {
+    $pdo->exec("INSERT INTO admins (name, email, password_hash, created_at)
+        SELECT name, email, password_hash, created_at FROM users WHERE role = 'admin'
+        ON DUPLICATE KEY UPDATE name = VALUES(name), password_hash = VALUES(password_hash)");
+    $pdo->exec("UPDATE api_tokens t JOIN users u ON u.id = t.user_id JOIN admins a ON a.email = u.email
+        SET t.admin_id = a.id, t.user_id = NULL WHERE u.role = 'admin'");
+    $pdo->exec("DELETE FROM users WHERE role = 'admin'");
+    $pdo->exec("ALTER TABLE users MODIFY role ENUM('customer', 'restaurant', 'rider') NOT NULL DEFAULT 'customer'");
+}
+foreach (['restaurant', 'rider'] as $table) {
+    $statusColumn = $pdo->query("SHOW COLUMNS FROM {$table} LIKE 'status'")->fetch();
+    if (!$statusColumn) {
+        $pdo->exec("ALTER TABLE {$table} ADD status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'approved'");
+        $pdo->exec("ALTER TABLE {$table} ALTER status SET DEFAULT 'pending'");
+    }
 }
 
 $existing = (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
@@ -158,7 +204,7 @@ if ($existing === 0) {
     ];
 
     $userStmt = $pdo->prepare(
-        'INSERT INTO users (role, name, email, password_hash, phone, address, restaurant_name, logo, is_open, vehicle_type)
+            'INSERT INTO users (role, name, email, password_hash, phone, address, restaurant_name, logo, is_open, vehicle_type)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     );
     foreach ($seedUsers as $user) {
@@ -223,6 +269,22 @@ if ($existing === 0) {
     $seeded = true;
 }
 
+$adminEmail = strtolower(trim((string) (getenv('TRIPTI_ADMIN_EMAIL') ?: 'admin@tripti.com')));
+$adminPassword = (string) (getenv('TRIPTI_ADMIN_PASSWORD') ?: '123456');
+$adminCheck = $pdo->prepare('SELECT id FROM admins LIMIT 1');
+$adminCheck->execute();
+$adminCreated = false;
+if (!$adminCheck->fetch()) {
+    $emailCheck = $pdo->prepare('SELECT id FROM admins WHERE email = ? LIMIT 1');
+    $emailCheck->execute([$adminEmail]);
+    if ($emailCheck->fetch()) {
+        fail('The configured admin email is already used by another account. Set TRIPTI_ADMIN_EMAIL and run setup again.', 409);
+    }
+    $adminInsert = $pdo->prepare('INSERT INTO admins (name, email, password_hash) VALUES (?, ?, ?)');
+    $adminInsert->execute(['Tripti Admin', $adminEmail, password_hash($adminPassword, PASSWORD_DEFAULT)]);
+    $adminCreated = true;
+}
+
 $syncUsers = $pdo->query("SELECT id, role, custom_id, name, email, password_hash, phone, address, restaurant_name, logo, is_open, vehicle_type, created_at FROM users")->fetchAll();
 
 foreach ($syncUsers as $u) {
@@ -237,13 +299,13 @@ foreach ($syncUsers as $u) {
             ON DUPLICATE KEY UPDATE Customer_Name = VALUES(Customer_Name), Customer_Phone = VALUES(Customer_Phone), Customer_Password = VALUES(Customer_Password), Customer_Address = VALUES(Customer_Address), user_id = VALUES(user_id)");
         $st->execute([$cid, (int)$u['id'], $u['name'], $u['email'], $u['phone'], $u['password_hash'], $u['address'], $u['created_at']]);
     } elseif ($u['role'] === 'restaurant') {
-        $st = $pdo->prepare("INSERT INTO restaurant (Restaurant_Id, user_id, Restaurant_Owner, Restaurant_Name, Restaurant_Email, Restaurant_Phone, Restaurant_Password, Restaurant_Address, logo, is_open, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        $st = $pdo->prepare("INSERT INTO restaurant (Restaurant_Id, user_id, Restaurant_Owner, Restaurant_Name, Restaurant_Email, Restaurant_Phone, Restaurant_Password, Restaurant_Address, logo, is_open, status, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', ?)
             ON DUPLICATE KEY UPDATE Restaurant_Owner = VALUES(Restaurant_Owner), Restaurant_Name = VALUES(Restaurant_Name), Restaurant_Phone = VALUES(Restaurant_Phone), Restaurant_Password = VALUES(Restaurant_Password), Restaurant_Address = VALUES(Restaurant_Address), logo = VALUES(logo), is_open = VALUES(is_open), user_id = VALUES(user_id)");
         $st->execute([$cid, (int)$u['id'], $u['name'], $u['restaurant_name'], $u['email'], $u['phone'], $u['password_hash'], $u['address'], $u['logo'], (int)$u['is_open'], $u['created_at']]);
     } elseif ($u['role'] === 'rider') {
-        $st = $pdo->prepare("INSERT INTO rider (Rider_Id, user_id, Rider_Name, Rider_Email, Rider_Phone, Rider_Password, vehicle_type, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        $st = $pdo->prepare("INSERT INTO rider (Rider_Id, user_id, Rider_Name, Rider_Email, Rider_Phone, Rider_Password, vehicle_type, status, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'approved', ?)
             ON DUPLICATE KEY UPDATE Rider_Name = VALUES(Rider_Name), Rider_Phone = VALUES(Rider_Phone), Rider_Password = VALUES(Rider_Password), vehicle_type = VALUES(vehicle_type), user_id = VALUES(user_id)");
         $st->execute([$cid, (int)$u['id'], $u['name'], $u['email'], $u['phone'], $u['password_hash'], $u['vehicle_type'], $u['created_at']]);
     }
@@ -257,5 +319,6 @@ json_response([
         'customer' => 'demo@tripti.com / 123456',
         'restaurant' => 'owner@tripti.com / 123456',
         'rider' => 'rider@tripti.com / 123456',
+        'admin' => $adminCreated ? $adminEmail . ' / ' . $adminPassword : 'An existing admin account is configured',
     ],
 ]);

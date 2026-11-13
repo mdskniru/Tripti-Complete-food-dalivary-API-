@@ -42,6 +42,8 @@ export const api = {
   updateFood: (payload) => request('/foods.php', { method: 'PATCH', body: payload }),
   deleteFood: (id) => request(`/foods.php?id=${id}`, { method: 'DELETE' }),
   setOpen: (isOpen) => request('/restaurant.php', { method: 'PATCH', body: { isOpen } }),
+  adminRequests: () => request('/admin.php'),
+  reviewRequest: (type, id, status) => request('/admin.php', { method: 'PATCH', body: { type, id, status } }),
   orders: () => request('/orders.php'),
   placeOrder: (payload) => request('/orders.php', { method: 'POST', body: payload }),
   setOrderStatus: (code, status) => request('/orders.php', { method: 'PATCH', body: { code, status } }),

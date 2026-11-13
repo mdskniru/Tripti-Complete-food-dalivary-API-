@@ -17,7 +17,37 @@ if (!filter_var($email, FILTER_VALIDATE_EMAIL) || $password === '') {
 }
 
 $pdo = db();
-$stmt = $pdo->prepare('SELECT * FROM users WHERE email = ? LIMIT 1');
+if ($role === 'admin') {
+    $adminStmt = $pdo->prepare('SELECT * FROM admins WHERE email = ? LIMIT 1');
+    $adminStmt->execute([$email]);
+    $admin = $adminStmt->fetch();
+
+    if (!$admin || !password_verify($password, $admin['password_hash'])) {
+        fail('Incorrect email or password', 401);
+    }
+
+    $adminUser = [
+        'id' => (int) $admin['id'],
+        'custom_id' => null,
+        'role' => 'admin',
+        'name' => $admin['name'],
+        'email' => $admin['email'],
+        'phone' => '',
+        'address' => '',
+        'restaurant_name' => '',
+        'logo' => null,
+        'is_open' => 0,
+        'vehicle_type' => '',
+        'created_at' => $admin['created_at'],
+        'approval_status' => 'approved',
+    ];
+
+    json_response(['token' => issue_admin_token((int) $admin['id']), 'user' => public_user($adminUser)]);
+}
+
+$stmt = $pdo->prepare("SELECT u.*, COALESCE(r.status, d.status, 'approved') AS approval_status
+    FROM users u LEFT JOIN restaurant r ON r.user_id = u.id AND u.role = 'restaurant'
+    LEFT JOIN rider d ON d.user_id = u.id AND u.role = 'rider' WHERE u.email = ? LIMIT 1");
 $stmt->execute([$email]);
 $user = $stmt->fetch();
 

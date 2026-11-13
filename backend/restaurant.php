@@ -8,6 +8,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'PATCH' && ($_SERVER['REQUEST_METHOD'
 }
 
 $user = require_user(['restaurant']);
+if (($user['approval_status'] ?? 'approved') !== 'approved') {
+    fail('Your restaurant must be approved before changing its availability', 403);
+}
 $data = body();
 
 if (!array_key_exists('isOpen', $data)) {

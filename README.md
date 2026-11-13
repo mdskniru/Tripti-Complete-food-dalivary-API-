@@ -8,6 +8,8 @@ and riders pick up and deliver orders — all backed by a MySQL database instead
 
 ## Features
 
+New restaurant and rider registrations need admin approval before they can manage menus or deliveries.
+
 ### Customer
 - Browse restaurants and dishes without logging in
 - Search by dish / restaurant and filter by category
@@ -33,6 +35,11 @@ and riders pick up and deliver orders — all backed by a MySQL database instead
 - Pick up an order (atomically assigned to that rider, removed for others)
 - Update status: Picked Up → On the Way → Delivered
 - View delivery history
+
+### Admin
+- Review pending restaurant and rider registrations
+- Approve or reject partner applications
+- Admin accounts and password hashes are stored in the dedicated `admins` table
 
 ### Order statuses
 `Placed → Accepted → Ready for Pickup → Picked Up → On the Way → Delivered`
@@ -123,6 +130,11 @@ The API URL defaults to `http://localhost/tripti-api`. To override it, create `.
 VITE_API_URL=http://localhost/tripti-api
 ```
 
+Setup adds approval fields to an existing database and keeps existing restaurant and rider accounts approved.
+The first setup also creates `admin@tripti.com` with password `123456` if there is no admin account.
+Set `TRIPTI_ADMIN_EMAIL` and `TRIPTI_ADMIN_PASSWORD` in the PHP environment before setup to use custom
+initial admin credentials. Admins sign in at `/admin/login`.
+
 ## Demo accounts
 
 All demo passwords are `123456`.
@@ -135,6 +147,7 @@ All demo passwords are `123456`.
 | Restaurant (Pizza Roma) | `owner3@tripti.com` | `123456` |
 | Restaurant (closed demo) | `owner4@tripti.com` | `123456` |
 | Rider | `rider@tripti.com` | `123456` |
+| Admin | `admin@tripti.com` | `123456` |
 
 The seed data also includes 12 dishes and one sample order (`TRP-100001`) for the demo customer.
 

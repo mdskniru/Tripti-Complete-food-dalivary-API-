@@ -31,6 +31,14 @@ const COPY = {
     switchLabel: "Create a rider account",
     switchTo: "/rider/signup",
   },
+  admin: {
+    title: "Admin login",
+    subtitle: "Review restaurant and rider registration requests.",
+    submit: "Open admin dashboard",
+    switchText: "Tripti administration",
+    switchLabel: "Return to the menu",
+    switchTo: "/",
+  },
 };
 
 export default function LoginPage({ role = "customer" }) {

@@ -16,6 +16,19 @@ export default function RiderDashboard() {
   const { toast } = useToast();
   const [busy, setBusy] = useState('');
 
+  if (currentUser?.status !== 'approved') {
+    const pending = currentUser?.status === 'pending';
+    return (
+      <div className="container-page py-10 sm:py-14">
+        <div className="card mx-auto max-w-xl p-6 text-center sm:p-8">
+          <span className="badge bg-amber-50 text-amber-700">{pending ? 'Application pending' : 'Application rejected'}</span>
+          <h1 className="mt-4 text-2xl font-black text-slate-900">{pending ? 'We’re reviewing your rider application' : 'Your rider application was not approved'}</h1>
+          <p className="mt-2 text-sm leading-relaxed text-slate-500">{pending ? 'You can sign in while we review your registration. Delivery requests will appear after approval.' : 'Rider dashboard access is unavailable. Please contact Tripti support if you need help.'}</p>
+        </div>
+      </div>
+    );
+  }
+
   const active = useMemo(
     () => orders.filter((order) => ACTIVE_STATUSES.includes(order.status)),
     [orders]

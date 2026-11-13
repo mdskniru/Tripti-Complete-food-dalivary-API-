@@ -39,7 +39,9 @@ export default function Navbar() {
 
   const dashboardLink = currentUser ? ROLE_HOME[currentUser.role] : '/';
   const dashboardLabel =
-    currentUser?.role === 'restaurant'
+    currentUser?.role === 'admin'
+      ? 'Admin dashboard'
+      : currentUser?.role === 'restaurant'
       ? 'Restaurant dashboard'
       : currentUser?.role === 'rider'
         ? 'Rider dashboard'
@@ -96,6 +98,10 @@ export default function Navbar() {
                 </Link>
                 <Link to="/rider/signup" className="block rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
                   Become a rider
+                </Link>
+                <div className="my-2 border-t border-slate-100" />
+                <Link to="/admin/login" className="block rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                  Admin login
                 </Link>
               </div>
             )}
@@ -227,6 +233,9 @@ export default function Navbar() {
             </Link>
             <Link to="/rider/signup" className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
               Become a rider
+            </Link>
+            <Link to="/admin/login" className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+              Admin login
             </Link>
             {currentUser && (
               <>

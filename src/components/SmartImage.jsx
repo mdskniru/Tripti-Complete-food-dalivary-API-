@@ -23,6 +23,7 @@ export default function SmartImage({ src, alt, className = '' }) {
       src={src}
       alt={alt}
       loading="lazy"
+      referrerPolicy="no-referrer"
       className={className}
       onError={() => setFailed(true)}
     />

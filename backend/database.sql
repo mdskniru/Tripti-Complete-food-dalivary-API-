@@ -21,9 +21,12 @@ CREATE TABLE IF NOT EXISTS users (
   logo LONGTEXT NULL,
   is_open TINYINT(1) NOT NULL DEFAULT 0,
   vehicle_type VARCHAR(40) NOT NULL DEFAULT '',
+  firebase_uid VARCHAR(128) NULL DEFAULT NULL,
+  photo_url VARCHAR(500) NULL DEFAULT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  UNIQUE KEY uniq_users_email (email)
+  UNIQUE KEY uniq_users_email (email),
+  UNIQUE KEY uniq_users_firebase_uid (firebase_uid)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS admins (
@@ -34,6 +37,25 @@ CREATE TABLE IF NOT EXISTS admins (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uniq_admins_email (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- A shared unique key prevents the same email being claimed across users and admins.
+CREATE TABLE IF NOT EXISTS account_emails (
+  email VARCHAR(190) NOT NULL,
+  PRIMARY KEY (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS email_signup_verifications (
+  email VARCHAR(190) NOT NULL,
+  otp_hash VARCHAR(255) NULL,
+  expires_at DATETIME NULL,
+  attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  verification_token_hash CHAR(64) NULL,
+  verification_expires_at DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (email),
+  KEY idx_signup_otp_expiration (expires_at),
+  KEY idx_signup_verification_expiration (verification_expires_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS customer (

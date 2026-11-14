@@ -21,7 +21,7 @@ async function request(path, { method = 'GET', body, auth = true } = {}) {
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw new Error('Could not reach the server. Make sure XAMPP Apache and MySQL are running.');
+    throw new Error(`Could not connect to the API at ${BASE_URL}. Check that Apache is running and the project backend is deployed there.`);
   }
 
   const data = await response.json().catch(() => ({}));
@@ -33,8 +33,11 @@ async function request(path, { method = 'GET', body, auth = true } = {}) {
 }
 
 export const api = {
+  requestSignupOtp: (email) => request('/auth/request-signup-otp.php', { method: 'POST', body: { email }, auth: false }),
+  verifySignupOtp: (email, otp) => request('/auth/verify-signup-otp.php', { method: 'POST', body: { email, otp }, auth: false }),
   signup: (payload) => request('/auth/signup.php', { method: 'POST', body: payload }),
   login: (payload) => request('/auth/login.php', { method: 'POST', body: payload }),
+  googleLogin: (payload) => request('/auth/google-login.php', { method: 'POST', body: payload }),
   me: () => request('/auth/me.php'),
   logout: () => request('/auth/logout.php', { method: 'POST' }),
   catalog: () => request('/catalog.php', { auth: false }),

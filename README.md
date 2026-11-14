@@ -130,6 +130,19 @@ The API URL defaults to `http://localhost/tripti-api`. To override it, create `.
 VITE_API_URL=http://localhost/tripti-api
 ```
 
+Manual email/password signup sends a 6-digit code that expires after five minutes. Configure these
+environment variables for PHP/Apache to enable delivery, then run `backend/setup.php` to create the
+verification table:
+
+```text
+EMAILJS_SERVICE_ID=service_bih7g63
+EMAILJS_TEMPLATE_ID=kd6k6b2
+EMAILJS_PUBLIC_KEY=bWKwPmxws3pSmkNhE
+```
+
+Configure the EmailJS template to send to `{{to_email}}` and include `{{otp_code}}` (or `{{passcode}}`)
+and `{{expires_in_minutes}}` in the message. Google sign-in does not use this OTP flow.
+
 <<<<<<< HEAD
 Setup adds approval fields to an existing database and keeps existing restaurant and rider accounts approved.
 The first setup also creates `admin@tripti.com` with password `123456` if there is no admin account.

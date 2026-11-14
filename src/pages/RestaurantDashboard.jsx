@@ -4,6 +4,7 @@ import OrderItems from '../components/OrderItems';
 import PageLoader from '../components/PageLoader';
 import StatusBadge from '../components/StatusBadge';
 import SmartImage from '../components/SmartImage';
+import UserAvatar from '../components/UserAvatar';
 import { useAuth } from '../context/AuthContext';
 import { useFoods } from '../context/FoodsContext';
 import { useOrders } from '../context/OrdersContext';
@@ -212,9 +213,11 @@ export default function RestaurantDashboard() {
         <div className="flex items-center gap-3">
           {currentUser?.logo ? (
             <SmartImage src={currentUser.logo} alt={currentUser.restaurantName} className="h-14 w-14 rounded-2xl object-cover" />
+          ) : currentUser?.photoURL ? (
+            <UserAvatar user={currentUser} className="h-14 w-14 shrink-0 rounded-2xl shadow-xs" textClassName="text-xl font-black" />
           ) : (
             <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-brand-100 text-xl font-black text-brand-700">
-              {(currentUser?.restaurantName || 'R').charAt(0)}
+              {(currentUser?.restaurantName || currentUser?.name || 'R').charAt(0).toUpperCase()}
             </span>
           )}
           <div>

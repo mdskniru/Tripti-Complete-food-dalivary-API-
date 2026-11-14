@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import logo from '../../image.jpg';
+import UserAvatar from './UserAvatar';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
@@ -125,9 +126,7 @@ export default function Navbar() {
                 className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-700 transition hover:border-brand-300"
                 aria-expanded={accountOpen}
               >
-                <span className="grid h-8 w-8 place-items-center rounded-full bg-brand-100 text-sm font-bold text-brand-700">
-                  {currentUser.name.charAt(0).toUpperCase()}
-                </span>
+                <UserAvatar user={currentUser} className="h-8 w-8 rounded-full" textClassName="text-sm font-bold" />
                 <span className="max-w-[110px] truncate">{currentUser.name}</span>
                 <svg viewBox="0 0 20 20" fill="currentColor" className={`h-4 w-4 text-slate-400 transition ${accountOpen ? 'rotate-180' : ''}`}>
                   <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z" clipRule="evenodd" />
@@ -135,12 +134,15 @@ export default function Navbar() {
               </button>
               {accountOpen && (
                 <div className="absolute right-0 mt-2 w-60 rounded-2xl border border-slate-200 bg-white p-2 shadow-soft">
-                  <div className="px-3 py-2">
-                    <p className="text-sm font-bold text-slate-800">{currentUser.name}</p>
-                    <p className="truncate text-xs text-slate-500">{currentUser.email}</p>
-                    <p className="mt-1 inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                      {currentUser.role}
-                    </p>
+                  <div className="flex items-center gap-3 px-3 py-2">
+                    <UserAvatar user={currentUser} className="h-10 w-10 shrink-0 rounded-full" textClassName="text-sm font-bold" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-slate-800">{currentUser.name}</p>
+                      <p className="truncate text-xs text-slate-500">{currentUser.email}</p>
+                      <p className="mt-1 inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                        {currentUser.role}
+                      </p>
+                    </div>
                   </div>
                   <div className="my-1 border-t border-slate-100" />
                   <Link to={dashboardLink} className="block rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
@@ -176,10 +178,10 @@ export default function Navbar() {
           {currentUser ? (
             <Link
               to={dashboardLink}
-              className="grid h-9 w-9 place-items-center rounded-full bg-brand-100 text-sm font-bold text-brand-700"
+              className="shrink-0"
               aria-label={dashboardLabel}
             >
-              {currentUser.name.charAt(0).toUpperCase()}
+              <UserAvatar user={currentUser} className="h-9 w-9 rounded-full" textClassName="text-sm font-bold" />
             </Link>
           ) : (
             <>
@@ -240,6 +242,13 @@ export default function Navbar() {
             {currentUser && (
               <>
                 <div className="my-2 border-t border-slate-100" />
+                <div className="flex items-center gap-3 px-3 py-2">
+                  <UserAvatar user={currentUser} className="h-10 w-10 shrink-0 rounded-full" textClassName="text-sm font-bold" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-slate-800">{currentUser.name}</p>
+                    <p className="truncate text-xs text-slate-500">{currentUser.email}</p>
+                  </div>
+                </div>
                 <Link to={dashboardLink} className="rounded-lg px-3 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50">
                   {dashboardLabel}
                 </Link>

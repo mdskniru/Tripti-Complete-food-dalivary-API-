@@ -3,6 +3,7 @@ import FoodCard from '../components/FoodCard';
 import EmptyState from '../components/EmptyState';
 import SmartImage from '../components/SmartImage';
 import { useFoods } from '../context/FoodsContext';
+import { API_BASE_URL } from '../utils/api';
 import { CATEGORIES } from '../utils/constants';
 
 function SearchIcon() {
@@ -168,11 +169,11 @@ export default function Home() {
               <p className="font-bold">Could not load the menu</p>
               <p className="mt-1">{error}</p>
               <p className="mt-2 text-red-600">
-                Start Apache and MySQL in XAMPP, then visit{' '}
-                <a href="http://localhost/tripti-api/setup.php" className="font-semibold underline">
-                  http://localhost/tripti-api/setup.php
+                Please visit{' '}
+                <a href={`${API_BASE_URL}/setup.php`} target="_blank" rel="noreferrer" className="font-semibold underline">
+                  {`${API_BASE_URL}/setup.php`}
                 </a>{' '}
-                once to create the database.
+                to initialize or check the database.
               </p>
             </div>
           )}

@@ -3,17 +3,37 @@ declare(strict_types=1);
 
 require __DIR__ . '/config.php';
 
+$pdo = null;
 try {
-    $server = new PDO('mysql:host=' . DB_HOST . ';port=' . DB_PORT . ';charset=utf8mb4', DB_USER, DB_PASS, [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-    ]);
-    $server->exec('CREATE DATABASE IF NOT EXISTS `' . DB_NAME . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
-} catch (Throwable $e) {
-    fail('Could not connect to MySQL. Start MySQL in the XAMPP control panel. ' . $e->getMessage(), 500);
+    // Attempt connecting directly to the configured database using db() (supports TiDB SSL)
+    $pdo = db();
+} catch (Throwable $dbErr) {
+    // If connection failed because database doesn't exist yet, attempt to create it (e.g. local XAMPP)
+    try {
+        $serverDsn = 'mysql:host=' . DB_HOST . ';port=' . DB_PORT . ';charset=utf8mb4';
+        $serverOptions = [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        ];
+        if (DB_SSL) {
+            $caPath = DB_SSL_CA;
+            if ($caPath !== '' && file_exists($caPath)) {
+                $serverOptions[PDO::MYSQL_ATTR_SSL_CA] = $caPath;
+            } elseif (file_exists('/etc/ssl/certs/ca-certificates.crt')) {
+                $serverOptions[PDO::MYSQL_ATTR_SSL_CA] = '/etc/ssl/certs/ca-certificates.crt';
+            } elseif (file_exists('/etc/pki/tls/certs/ca-bundle.crt')) {
+                $serverOptions[PDO::MYSQL_ATTR_SSL_CA] = '/etc/pki/tls/certs/ca-bundle.crt';
+            } elseif (defined('PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT')) {
+                $serverOptions[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = false;
+            }
+        }
+        $server = new PDO($serverDsn, DB_USER, DB_PASS, $serverOptions);
+        $server->exec('CREATE DATABASE IF NOT EXISTS `' . DB_NAME . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+        $pdo = db();
+    } catch (Throwable $e) {
+        fail('Could not connect to database on ' . DB_HOST . ':' . DB_PORT . '. Error: ' . $dbErr->getMessage() . ' | ' . $e->getMessage(), 500);
+    }
 }
-
-$pdo = db();
 
 $tables = [
     "CREATE TABLE IF NOT EXISTS users (
@@ -29,9 +49,12 @@ $tables = [
         logo LONGTEXT NULL,
         is_open TINYINT(1) NOT NULL DEFAULT 0,
         vehicle_type VARCHAR(40) NOT NULL DEFAULT '',
+        firebase_uid VARCHAR(128) NULL DEFAULT NULL,
+        photo_url VARCHAR(500) NULL DEFAULT NULL,
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (id),
-        UNIQUE KEY uniq_users_email (email)
+        UNIQUE KEY uniq_users_email (email),
+        UNIQUE KEY uniq_users_firebase_uid (firebase_uid)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     "CREATE TABLE IF NOT EXISTS admins (
         id INT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -41,6 +64,22 @@ $tables = [
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (id),
         UNIQUE KEY uniq_admins_email (email)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    "CREATE TABLE IF NOT EXISTS account_emails (
+        email VARCHAR(190) NOT NULL,
+        PRIMARY KEY (email)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    "CREATE TABLE IF NOT EXISTS email_signup_verifications (
+        email VARCHAR(190) NOT NULL,
+        otp_hash VARCHAR(255) NULL,
+        expires_at DATETIME NULL,
+        attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+        verification_token_hash CHAR(64) NULL,
+        verification_expires_at DATETIME NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (email),
+        KEY idx_signup_otp_expiration (expires_at),
+        KEY idx_signup_verification_expiration (verification_expires_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     "CREATE TABLE IF NOT EXISTS customer (
         Customer_Id VARCHAR(50) NOT NULL,
@@ -156,6 +195,26 @@ foreach ($tables as $sql) {
     $pdo->exec($sql);
 }
 
+foreach ([['users', 'uniq_users_email'], ['admins', 'uniq_admins_email']] as [$table, $index]) {
+    $indexCheck = $pdo->query("SHOW INDEX FROM {$table} WHERE Key_name = '{$index}'")->fetch();
+    if (!$indexCheck) {
+        $pdo->exec("ALTER TABLE {$table} ADD UNIQUE KEY {$index} (email)");
+    }
+}
+
+foreach ([
+    ['firebase_uid', "VARCHAR(128) NULL DEFAULT NULL"],
+    ['photo_url', "VARCHAR(500) NULL DEFAULT NULL"],
+] as [$column, $definition]) {
+    if (!$pdo->query("SHOW COLUMNS FROM users LIKE '{$column}'")->fetch()) {
+        $pdo->exec("ALTER TABLE users ADD COLUMN {$column} {$definition}");
+    }
+}
+$firebaseUidIndex = $pdo->query("SHOW INDEX FROM users WHERE Key_name = 'uniq_users_firebase_uid'")->fetch();
+if (!$firebaseUidIndex) {
+    $pdo->exec('ALTER TABLE users ADD UNIQUE KEY uniq_users_firebase_uid (firebase_uid)');
+}
+
 // Move legacy admin accounts and their sessions out of users without invalidating active tokens.
 $roleColumn = $pdo->query("SHOW COLUMNS FROM users LIKE 'role'")->fetch();
 $tokenAdminColumn = $pdo->query("SHOW COLUMNS FROM api_tokens LIKE 'admin_id'")->fetch();
@@ -187,6 +246,10 @@ foreach (['restaurant', 'rider'] as $table) {
         $pdo->exec("ALTER TABLE {$table} ALTER status SET DEFAULT 'pending'");
     }
 }
+
+// Reserve email addresses for existing accounts before allowing new registrations.
+$pdo->exec('INSERT IGNORE INTO account_emails (email) SELECT email FROM users');
+$pdo->exec('INSERT IGNORE INTO account_emails (email) SELECT email FROM admins');
 
 $existing = (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
 $seeded = false;
@@ -269,19 +332,31 @@ if ($existing === 0) {
     $seeded = true;
 }
 
+// Seed users are added after the first migration pass, so reserve them as well.
+$pdo->exec('INSERT IGNORE INTO account_emails (email) SELECT email FROM users');
+$pdo->exec('INSERT IGNORE INTO account_emails (email) SELECT email FROM admins');
+
 $adminEmail = strtolower(trim((string) (getenv('TRIPTI_ADMIN_EMAIL') ?: 'admin@tripti.com')));
 $adminPassword = (string) (getenv('TRIPTI_ADMIN_PASSWORD') ?: '123456');
 $adminCheck = $pdo->prepare('SELECT id FROM admins LIMIT 1');
 $adminCheck->execute();
 $adminCreated = false;
 if (!$adminCheck->fetch()) {
-    $emailCheck = $pdo->prepare('SELECT id FROM admins WHERE email = ? LIMIT 1');
-    $emailCheck->execute([$adminEmail]);
-    if ($emailCheck->fetch()) {
+    if (account_email_registered($pdo, $adminEmail)) {
         fail('The configured admin email is already used by another account. Set TRIPTI_ADMIN_EMAIL and run setup again.', 409);
     }
-    $adminInsert = $pdo->prepare('INSERT INTO admins (name, email, password_hash) VALUES (?, ?, ?)');
-    $adminInsert->execute(['Tripti Admin', $adminEmail, password_hash($adminPassword, PASSWORD_DEFAULT)]);
+    $pdo->beginTransaction();
+    try {
+        claim_account_email($pdo, $adminEmail);
+        $adminInsert = $pdo->prepare('INSERT INTO admins (name, email, password_hash) VALUES (?, ?, ?)');
+        $adminInsert->execute(['Tripti Admin', $adminEmail, password_hash($adminPassword, PASSWORD_DEFAULT)]);
+        $pdo->commit();
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $error;
+    }
     $adminCreated = true;
 }
 

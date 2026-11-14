@@ -23,7 +23,7 @@ function find_food(PDO $pdo, int $id): ?array
 {
     $stmt = $pdo->prepare(
         'SELECT f.*, u.restaurant_name, u.is_open
-         FROM foods f LEFT JOIN users u ON u.custom_id = f.restaurant_id
+         FROM foods f LEFT JOIN users u ON u.id = f.restaurant_id
          WHERE f.id = ? LIMIT 1'
     );
     $stmt->execute([$id]);
@@ -32,6 +32,10 @@ function find_food(PDO $pdo, int $id): ?array
 }
 
 $user = require_user(['restaurant']);
+$restaurantId = (int) ($user['id'] ?? 0);
+if ($restaurantId <= 0) {
+    fail('Your restaurant account could not be verified. Please sign in again.', 401);
+}
 if (($user['approval_status'] ?? 'approved') !== 'approved') {
     fail('Your restaurant must be approved before you can manage its menu', 403);
 }
@@ -65,7 +69,7 @@ if ($method === 'POST') {
          VALUES (?, ?, ?, ?, ?, ?, ?)'
     );
     $stmt->execute([
-        (string) ($user['custom_id'] ?? ''),
+        $restaurantId,
         $name,
         $description,
         $price,
@@ -85,7 +89,7 @@ if ($method === 'PATCH' || $method === 'PUT') {
     }
 
     $existing = $pdo->prepare('SELECT * FROM foods WHERE id = ? AND restaurant_id = ? LIMIT 1');
-    $existing->execute([$id, (string) ($user['custom_id'] ?? '')]);
+    $existing->execute([$id, $restaurantId]);
     if (!$existing->fetch()) {
         fail('Food not found', 404);
     }
@@ -151,7 +155,7 @@ if ($method === 'DELETE') {
     }
 
     $stmt = $pdo->prepare('DELETE FROM foods WHERE id = ? AND restaurant_id = ?');
-    $stmt->execute([$id, (string) ($user['custom_id'] ?? '')]);
+    $stmt->execute([$id, $restaurantId]);
     if ($stmt->rowCount() === 0) {
         fail('Food not found', 404);
     }

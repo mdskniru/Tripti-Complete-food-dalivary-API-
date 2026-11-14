@@ -18,7 +18,7 @@ $restaurants = $pdo->query(
 $foods = $pdo->query(
     "SELECT f.*, u.restaurant_name, u.is_open
      FROM foods f
-     LEFT JOIN users u ON (u.custom_id = f.restaurant_id OR CAST(u.id AS CHAR) = f.restaurant_id)
+     LEFT JOIN users u ON u.id = f.restaurant_id
      LEFT JOIN restaurant r ON r.user_id = u.id
      WHERE u.role = 'restaurant' AND COALESCE(r.status, 'approved') = 'approved'
      ORDER BY f.id"

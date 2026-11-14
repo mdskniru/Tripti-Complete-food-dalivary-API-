@@ -4,7 +4,18 @@ declare(strict_types=1);
 require __DIR__ . '/config.php';
 
 const ORDER_BASE_SELECT = 'SELECT o.*, r.restaurant_name, r.address AS restaurant_address, r.is_open AS restaurant_is_open
-    FROM orders o LEFT JOIN users r ON r.custom_id = o.restaurant_id';
+    FROM orders o LEFT JOIN users r ON r.id = o.restaurant_id';
+
+function order_restaurant_is_open($value): bool
+{
+    if (is_bool($value)) {
+        return $value;
+    }
+    if (is_numeric($value)) {
+        return (int) $value === 1;
+    }
+    return in_array(strtolower(trim((string) $value)), ['open', 'true', 'yes', 'on'], true);
+}
 
 function order_items_map(PDO $pdo, array $orderIds): array
 {
@@ -79,13 +90,13 @@ $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 if ($method === 'GET') {
     if ($user['role'] === 'customer') {
         $stmt = $pdo->prepare(ORDER_BASE_SELECT . ' WHERE o.customer_id = ? ORDER BY o.created_at DESC');
-        $stmt->execute([(string) ($user['custom_id'] ?? (string) $user['id'])]);
+        $stmt->execute([(int) $user['id']]);
         json_response(['orders' => payloads_for_rows($pdo, $stmt->fetchAll())]);
     }
 
     if ($user['role'] === 'restaurant') {
         $stmt = $pdo->prepare(ORDER_BASE_SELECT . ' WHERE o.restaurant_id = ? ORDER BY o.created_at DESC');
-        $stmt->execute([(string) ($user['custom_id'] ?? (string) $user['id'])]);
+        $stmt->execute([(int) $user['id']]);
         json_response(['orders' => payloads_for_rows($pdo, $stmt->fetchAll())]);
     }
 
@@ -95,7 +106,7 @@ if ($method === 'GET') {
     $available->execute([$user['approval_status'] ?? 'approved']);
 
     $mine = $pdo->prepare(ORDER_BASE_SELECT . ' WHERE o.rider_id = ? ORDER BY o.created_at DESC');
-    $mine->execute([(string) ($user['custom_id'] ?? (string) $user['id'])]);
+    $mine->execute([(int) $user['id']]);
 
     json_response([
         'available' => payloads_for_rows($pdo, $available->fetchAll()),
@@ -137,8 +148,8 @@ if ($method === 'POST') {
 
     $placeholders = implode(',', array_fill(0, count($qtyByFood), '?'));
     $stmt = $pdo->prepare(
-        "SELECT f.*, u.is_open, u.restaurant_name, r.status AS restaurant_status FROM foods f
-         LEFT JOIN users u ON u.custom_id = f.restaurant_id
+        "SELECT f.*, u.is_open AS restaurant_is_open, u.restaurant_name, r.status AS restaurant_status FROM foods f
+         JOIN users u ON u.id = f.restaurant_id AND u.role = 'restaurant'
          LEFT JOIN restaurant r ON r.user_id = u.id WHERE f.id IN ($placeholders)"
     );
     $stmt->execute(array_keys($qtyByFood));
@@ -156,15 +167,16 @@ if ($method === 'POST') {
         if (($food['restaurant_status'] ?? 'approved') !== 'approved') {
             fail('This restaurant is not approved to accept orders', 409);
         }
-        if (!(bool) $food['is_open']) {
-            fail($food['restaurant_name'] . ' is closed right now', 409);
+        if (!order_restaurant_is_open($food['restaurant_is_open'] ?? null)) {
+            $restaurantName = trim((string) ($food['restaurant_name'] ?? ''));
+            fail(($restaurantName !== '' ? $restaurantName : 'The restaurant') . ' is closed right now', 409);
         }
         if (!(bool) $food['available']) {
             fail($food['name'] . ' is currently unavailable', 409);
         }
         if ($restaurantId === null) {
-            $restaurantId = (string) $food['restaurant_id'];
-        } elseif ($restaurantId !== (string) $food['restaurant_id']) {
+            $restaurantId = (int) $food['restaurant_id'];
+        } elseif ($restaurantId !== (int) $food['restaurant_id']) {
             fail('All items in an order must come from the same restaurant', 409);
         }
 
@@ -205,7 +217,7 @@ if ($method === 'POST') {
         );
         $insertOrder->execute([
             $code,
-            (string) ($user['custom_id'] ?? ''),
+            (int) $user['id'],
             $restaurantId,
             $name,
             $phone,
@@ -269,7 +281,7 @@ if ($method === 'PATCH' || $method === 'PUT') {
     $current = $order['status'];
 
     if ($user['role'] === 'restaurant') {
-        if ((string) $order['restaurant_id'] !== (string) ($user['custom_id'] ?? '')) {
+        if ((int) $order['restaurant_id'] !== (int) $user['id']) {
             locked_fail($pdo, 'This order belongs to another restaurant', 403);
         }
         $allowed = ($current === 'Placed' && in_array($status, ['Accepted', 'Rejected'], true))
@@ -285,14 +297,14 @@ if ($method === 'PATCH' || $method === 'PUT') {
             if ($current !== 'Ready for Pickup') {
                 locked_fail($pdo, 'This order is not ready for pickup');
             }
-            if ($order['rider_id'] !== null && (string) $order['rider_id'] !== (string) ($user['custom_id'] ?? '')) {
+            if ($order['rider_id'] !== null && (int) $order['rider_id'] !== (int) $user['id']) {
                 locked_fail($pdo, 'Another rider already picked up this order');
             }
             $update = $pdo->prepare('UPDATE orders SET status = ?, rider_id = ?, updated_at = NOW() WHERE id = ?');
-            $update->execute([$status, (string) ($user['custom_id'] ?? ''), $orderId]);
+            $update->execute([$status, (int) $user['id'], $orderId]);
         } elseif ($status === 'On the Way' || $status === 'Delivered') {
             $needed = $status === 'On the Way' ? 'Picked Up' : 'On the Way';
-            if ($order['rider_id'] === null || (string) $order['rider_id'] !== (string) ($user['custom_id'] ?? '')) {
+            if ($order['rider_id'] === null || (int) $order['rider_id'] !== (int) $user['id']) {
                 locked_fail($pdo, 'This delivery is assigned to another rider', 403);
             }
             if ($current !== $needed) {

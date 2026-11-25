@@ -138,7 +138,7 @@ export default function Cart() {
           </dl>
 
           <div className="mt-4 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">
-            Cash on Delivery · pay when your food arrives
+            Choose COD or a demo payment method at checkout
           </div>
 
           <button type="button" onClick={goToCheckout} className="btn-primary mt-4 w-full">

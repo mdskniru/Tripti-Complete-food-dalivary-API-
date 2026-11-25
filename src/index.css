@@ -25,6 +25,27 @@
     @apply rounded-2xl border border-slate-200 bg-white shadow-sm;
   }
 
+  .dashboard-blue .btn-primary {
+    @apply bg-blue-600 hover:bg-blue-700 focus:ring-blue-400;
+  }
+
+  .dashboard-blue .btn-outline {
+    @apply hover:border-blue-300 hover:text-blue-700 focus:ring-blue-200;
+  }
+
+  .dashboard-blue .bg-brand-600 {
+    @apply bg-blue-700;
+  }
+
+  .dashboard-blue .text-brand-600,
+  .dashboard-blue .text-brand-700 {
+    @apply text-blue-700;
+  }
+
+  .dashboard-blue .bg-brand-50 {
+    @apply bg-blue-50;
+  }
+
   .label {
     @apply mb-1.5 block text-sm font-semibold text-slate-700;
   }

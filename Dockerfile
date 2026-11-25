@@ -12,8 +12,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && update-ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# Install and enable mysqli, pdo, and pdo_mysql extensions
-RUN docker-php-ext-install mysqli pdo pdo_mysql
+# Install and enable the PDO extensions used by the API
+RUN docker-php-ext-install pdo pdo_mysql
 
 # Enable Apache modules required for routing, CORS headers & Auth tokens
 RUN a2enmod rewrite headers setenvif

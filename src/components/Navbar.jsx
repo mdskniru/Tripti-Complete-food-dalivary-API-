@@ -71,6 +71,9 @@ export default function Navbar() {
           <NavLink to="/" end className={navLinkClass}>
             Menu
           </NavLink>
+          <NavLink to="/restaurants" className={navLinkClass}>
+            Restaurants
+          </NavLink>
           <div className="relative">
             <button
               type="button"
@@ -183,16 +186,7 @@ export default function Navbar() {
             >
               <UserAvatar user={currentUser} className="h-9 w-9 rounded-full" textClassName="text-sm font-bold" />
             </Link>
-          ) : (
-            <>
-              <Link to="/login" className="rounded-lg px-2.5 py-2 text-sm font-semibold text-slate-700">
-                Login
-              </Link>
-              <Link to="/signup" className="rounded-lg bg-brand-600 px-2.5 py-2 text-sm font-semibold text-white">
-                Sign Up
-              </Link>
-            </>
-          )}
+          ) : null}
           <button
             type="button"
             onClick={() => setMenuOpen((open) => !open)}
@@ -219,8 +213,8 @@ export default function Navbar() {
             <Link to="/" className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
               Menu
             </Link>
-            <Link to="/cart" className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-              Cart {count > 0 ? `(${count})` : ''}
+            <Link to="/restaurants" className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+              Restaurants
             </Link>
             <p className="px-3 pb-1 pt-3 text-[11px] font-bold uppercase tracking-wide text-slate-400">For restaurants</p>
             <Link to="/restaurant/login" className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
@@ -239,6 +233,15 @@ export default function Navbar() {
             <Link to="/admin/login" className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
               Admin login
             </Link>
+            <Link to="/cart" className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+              Cart {count > 0 ? `(${count})` : ''}
+            </Link>
+            {!currentUser && (
+              <div className="flex gap-2 px-3 py-2">
+                <Link to="/login" className="btn-outline flex-1 !py-2 text-center">Login</Link>
+                <Link to="/signup" className="btn-primary flex-1 !py-2 text-center">Sign Up</Link>
+              </div>
+            )}
             {currentUser && (
               <>
                 <div className="my-2 border-t border-slate-100" />

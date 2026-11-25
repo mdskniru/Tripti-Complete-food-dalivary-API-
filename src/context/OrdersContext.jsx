@@ -9,6 +9,9 @@ export function OrdersProvider({ children }) {
   const { currentUser } = useAuth();
   const [orders, setOrders] = useState([]);
   const [available, setAvailable] = useState([]);
+  const [financialSummary, setFinancialSummary] = useState(null);
+  const [riderEarnings, setRiderEarnings] = useState(null);
+  const [paymentMethods, setPaymentMethods] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -16,6 +19,9 @@ export function OrdersProvider({ children }) {
     if (!currentUser) {
       setOrders([]);
       setAvailable([]);
+      setFinancialSummary(null);
+      setRiderEarnings(null);
+      setPaymentMethods([]);
       return;
     }
     setLoading(true);
@@ -23,6 +29,9 @@ export function OrdersProvider({ children }) {
       const data = await api.orders();
       setOrders(data.orders || data.mine || []);
       setAvailable(data.available || []);
+      setFinancialSummary(data.financialSummary || null);
+      setRiderEarnings(data.earnings || null);
+      setPaymentMethods(data.paymentMethods || []);
       setError('');
     } catch (err) {
       setError(err.message);
@@ -47,8 +56,13 @@ export function OrdersProvider({ children }) {
     return order;
   };
 
+  const refreshEarnings = async (period) => {
+    const data = await api.orders({ earningsPeriod: period });
+    setRiderEarnings(data.earnings || null);
+  };
+
   return (
-    <OrdersContext.Provider value={{ orders, available, loading, error, refresh, placeOrder, updateStatus }}>
+    <OrdersContext.Provider value={{ orders, available, financialSummary, paymentMethods, riderEarnings, loading, error, refresh, refreshEarnings, placeOrder, updateStatus }}>
       {children}
     </OrdersContext.Provider>
   );

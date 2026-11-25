@@ -16,6 +16,7 @@ function food_payload(array $row): array
         'category' => $row['category'],
         'image' => $row['image'],
         'available' => (bool) $row['available'],
+        'stockQuantity' => $row['stock_quantity'] !== null ? (int) $row['stock_quantity'] : null,
     ];
 }
 
@@ -50,6 +51,10 @@ if ($method === 'POST') {
     $category = clean($data['category'] ?? '', 40);
     $image = $data['image'] ?? '';
     $available = !isset($data['available']) || (bool) $data['available'];
+    $stockQuantity = array_key_exists('stockQuantity', $data) && $data['stockQuantity'] !== '' && $data['stockQuantity'] !== null
+        ? filter_var($data['stockQuantity'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]) : null;
+    if (array_key_exists('stockQuantity', $data) && $data['stockQuantity'] !== '' && $data['stockQuantity'] !== null && $stockQuantity === false) fail('Stock quantity must be a non-negative whole number');
+    if ($stockQuantity === 0) $available = false;
 
     if ($name === '') {
         fail('Please enter the food name');
@@ -65,8 +70,8 @@ if ($method === 'POST') {
     }
 
     $stmt = $pdo->prepare(
-        'INSERT INTO foods (restaurant_id, name, description, price, category, image, available)
-         VALUES (?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO foods (restaurant_id, name, description, price, category, image, available, stock_quantity)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
     );
     $stmt->execute([
         $restaurantId,
@@ -76,6 +81,7 @@ if ($method === 'POST') {
         $category,
         $image,
         $available ? 1 : 0,
+        $stockQuantity,
     ]);
 
     json_response(['food' => food_payload(find_food($pdo, (int) $pdo->lastInsertId()))], 201);
@@ -90,7 +96,8 @@ if ($method === 'PATCH' || $method === 'PUT') {
 
     $existing = $pdo->prepare('SELECT * FROM foods WHERE id = ? AND restaurant_id = ? LIMIT 1');
     $existing->execute([$id, $restaurantId]);
-    if (!$existing->fetch()) {
+    $existingRow = $existing->fetch();
+    if (!$existingRow) {
         fail('Food not found', 404);
     }
 
@@ -133,8 +140,17 @@ if ($method === 'PATCH' || $method === 'PUT') {
         $params[] = $data['image'];
     }
     if (array_key_exists('available', $data)) {
+        if ($data['available'] && $existingRow['stock_quantity'] !== null && (int) $existingRow['stock_quantity'] === 0) fail('Set stock above zero before making this item available');
         $sets[] = 'available = ?';
         $params[] = ((bool) $data['available']) ? 1 : 0;
+    }
+    if (array_key_exists('stockQuantity', $data)) {
+        $value = $data['stockQuantity'] === '' ? null : filter_var($data['stockQuantity'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        if ($value === false) fail('Stock quantity must be a non-negative whole number');
+        $sets[] = 'stock_quantity = ?';
+        $params[] = $value;
+        if ($value === 0) { $sets[] = 'available = 0'; }
+        elseif ($value !== null) { $sets[] = 'available = 1'; }
     }
 
     if (!$sets) {

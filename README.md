@@ -11,6 +11,7 @@ and riders pick up and deliver orders — all backed by a MySQL database instead
 New restaurant and rider registrations need admin approval before they can manage menus or deliveries.
 
 ### Customer
+
 - Browse restaurants and dishes without logging in
 - Search by dish / restaurant and filter by category
 - Closed restaurants and unavailable dishes cannot be added to the cart
@@ -22,6 +23,7 @@ New restaurant and rider registrations need admin approval before they can manag
 - “My Orders” page with a six-step status tracker
 
 ### Restaurant owner
+
 - Separate restaurant signup/login
 - Dashboard with an open/closed switch that instantly affects the public menu
 - Add food with a device-uploaded photo (JPG/PNG/WEBP, max 2 MB, stored as base64 in MySQL)
@@ -30,6 +32,7 @@ New restaurant and rider registrations need admin approval before they can manag
 - Accept, reject, and mark orders ready for pickup
 
 ### Rider
+
 - Separate rider signup/login with vehicle type
 - See orders that restaurants marked “Ready for Pickup”
 - Pick up an order (atomically assigned to that rider, removed for others)
@@ -37,22 +40,24 @@ New restaurant and rider registrations need admin approval before they can manag
 - View delivery history
 
 ### Admin
+
 - Review pending restaurant and rider registrations
 - Approve or reject partner applications
 - Admin accounts and password hashes are stored in the dedicated `admins` table
 
 ### Order statuses
+
 `Placed → Accepted → Ready for Pickup → Picked Up → On the Way → Delivered`
 (or `Rejected` by the restaurant)
 
 ## Tech stack
 
-| Layer | Tools |
-| --- | --- |
-| Frontend | React 18, Vite 5, React Router 6, Tailwind CSS 3, Context API |
-| Backend | PHP 8 (PDO), MySQL / MariaDB via XAMPP |
-| Auth | Bearer tokens stored hashed in `api_tokens`, `password_hash()` |
-| Data | MySQL database `tripti` |
+| Layer    | Tools                                                          |
+| -------- | -------------------------------------------------------------- |
+| Frontend | React 18, Vite 5, React Router 6, Tailwind CSS 3, Context API  |
+| Backend  | PHP 8 (PDO), MySQL / MariaDB via XAMPP                         |
+| Auth     | Bearer tokens stored hashed in `api_tokens`, `password_hash()` |
+| Data     | MySQL database `tripti`                                        |
 
 ## Project structure
 
@@ -81,9 +86,11 @@ New restaurant and rider registrations need admin approval before they can manag
 ## Setup with XAMPP
 
 ### 1. Start XAMPP
+
 Open the XAMPP Control Panel and start **Apache** and **MySQL**.
 
 ### 2. Put the API in `htdocs`
+
 Copy the `backend` folder to:
 
 ```
@@ -98,6 +105,7 @@ mklink /J "C:\xampp\htdocs\tripti-api" "C:\path\to\this\project\backend"
 ```
 
 ### 3. Create the database
+
 Open this URL once in your browser:
 
 ```
@@ -149,59 +157,46 @@ The first setup also creates `admin@tripti.com` with password `123456` if there 
 Set `TRIPTI_ADMIN_EMAIL` and `TRIPTI_ADMIN_PASSWORD` in the PHP environment before setup to use custom
 initial admin credentials. Admins sign in at `/admin/login`.
 
-## Demo accounts
-
-All demo passwords are `123456`.
-
-| Role | Email | Password |
-| --- | --- | --- |
-| Customer | `demo@tripti.com` | `123456` |
-| Restaurant (Spice Garden) | `owner@tripti.com` | `123456` |
-| Restaurant (Burger Hub) | `owner2@tripti.com` | `123456` |
-| Restaurant (Pizza Roma) | `owner3@tripti.com` | `123456` |
-| Restaurant (closed demo) | `owner4@tripti.com` | `123456` |
-| Rider | `rider@tripti.com` | `123456` |
-| Admin | `admin@tripti.com` | `123456` |
-
-The seed data also includes 12 dishes and one sample order (`TRP-100001`) for the demo customer.
-
 =======
->>>>>>> 3f90c25c489c7cc61a6e87603198fdc69dcb4302
+
+> > > > > > > 3f90c25c489c7cc61a6e87603198fdc69dcb4302
+
 ## Routes
 
-| Route | Purpose |
-| --- | --- |
-| `/` | Home + menu (public) |
-| `/login`, `/signup` | Customer auth |
-| `/cart` | Cart |
-| `/checkout` | Checkout (customer only) |
-| `/order-success/:code` | Confirmation |
-| `/my-orders` | Customer order history + tracking |
-| `/restaurant/login`, `/restaurant/signup` | Restaurant auth |
-| `/restaurant/dashboard` | Restaurant orders + menu |
-| `/rider/login`, `/rider/signup` | Rider auth |
-| `/rider/dashboard` | Pickups, active deliveries, history |
+| Route                                     | Purpose                             |
+| ----------------------------------------- | ----------------------------------- |
+| `/`                                       | Home + menu (public)                |
+| `/login`, `/signup`                       | Customer auth                       |
+| `/cart`                                   | Cart                                |
+| `/checkout`                               | Checkout (customer only)            |
+| `/order-success/:code`                    | Confirmation                        |
+| `/my-orders`                              | Customer order history + tracking   |
+| `/restaurant/login`, `/restaurant/signup` | Restaurant auth                     |
+| `/restaurant/dashboard`                   | Restaurant orders + menu            |
+| `/rider/login`, `/rider/signup`           | Rider auth                          |
+| `/rider/dashboard`                        | Pickups, active deliveries, history |
 
 ## API overview
 
 All responses are JSON. Protected endpoints need `Authorization: Bearer <token>`.
 
-| Method | Endpoint | Access | Purpose |
-| --- | --- | --- | --- |
-| POST | `/auth/signup.php` | Public | Create customer / restaurant / rider |
-| POST | `/auth/login.php` | Public | Sign in and receive a token |
-| GET | `/auth/me.php` | Any signed-in user | Current user |
-| POST | `/auth/logout.php` | Any signed-in user | Revoke token |
-| GET | `/catalog.php` | Public | Restaurants and foods |
-| POST | `/foods.php` | Restaurant | Add food |
-| PATCH | `/foods.php` | Restaurant | Edit / toggle availability |
-| DELETE | `/foods.php?id=` | Restaurant | Delete food |
-| PATCH | `/restaurant.php` | Restaurant | Set open/closed |
-| GET | `/orders.php` | Signed-in | Role-filtered orders |
-| POST | `/orders.php` | Customer | Place an order (server calculates totals) |
-| PATCH | `/orders.php` | Restaurant / rider | Transition order status |
+| Method | Endpoint           | Access             | Purpose                                   |
+| ------ | ------------------ | ------------------ | ----------------------------------------- |
+| POST   | `/auth/signup.php` | Public             | Create customer / restaurant / rider      |
+| POST   | `/auth/login.php`  | Public             | Sign in and receive a token               |
+| GET    | `/auth/me.php`     | Any signed-in user | Current user                              |
+| POST   | `/auth/logout.php` | Any signed-in user | Revoke token                              |
+| GET    | `/catalog.php`     | Public             | Restaurants and foods                     |
+| POST   | `/foods.php`       | Restaurant         | Add food                                  |
+| PATCH  | `/foods.php`       | Restaurant         | Edit / toggle availability                |
+| DELETE | `/foods.php?id=`   | Restaurant         | Delete food                               |
+| PATCH  | `/restaurant.php`  | Restaurant         | Set open/closed                           |
+| GET    | `/orders.php`      | Signed-in          | Role-filtered orders                      |
+| POST   | `/orders.php`      | Customer           | Place an order (server calculates totals) |
+| PATCH  | `/orders.php`      | Restaurant / rider | Transition order status                   |
 
 Server-side rules enforced by the API:
+
 - Prices, delivery fee (BDT 50) and totals are computed from the database, never trusted from the client.
 - Orders cannot mix restaurants, and cannot be placed from a closed restaurant or with unavailable dishes.
 - A rider can only pick up an unassigned `Ready for Pickup` order; the claim is atomic.

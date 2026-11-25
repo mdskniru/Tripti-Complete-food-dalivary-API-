@@ -2,9 +2,26 @@
 declare(strict_types=1);
 
 require __DIR__ . '/config.php';
+require __DIR__ . '/payment_helpers.php';
 
-const ORDER_BASE_SELECT = 'SELECT o.*, r.restaurant_name, r.address AS restaurant_address, r.is_open AS restaurant_is_open
-    FROM orders o LEFT JOIN users r ON r.id = o.restaurant_id';
+function order_base_select(PDO $pdo): string
+{
+    $ledgerJoin = demo_payment_table_available($pdo)
+        ? ' LEFT JOIN demo_payments p ON p.order_id = o.id'
+        : '';
+    $paymentColumns = demo_payment_table_available($pdo)
+        ? 'p.payment_method AS demo_payment_method, p.status AS demo_payment_status, p.transaction_id AS demo_transaction_id, p.amount AS demo_payment_amount, p.created_at AS demo_paid_at'
+        : 'NULL AS demo_payment_method, NULL AS demo_payment_status, NULL AS demo_transaction_id, NULL AS demo_payment_amount, NULL AS demo_paid_at';
+    return 'SELECT o.*, r.restaurant_name, r.address AS restaurant_address, r.is_open AS restaurant_is_open, '
+        . 'COALESCE((SELECT c.Customer_Id FROM customer c WHERE c.user_id = o.customer_id LIMIT 1), (SELECT cu.custom_id FROM users cu WHERE cu.id = o.customer_id), CAST(o.customer_id AS CHAR)) AS customer_public_id, '
+        . 'COALESCE((SELECT re.Restaurant_Id FROM restaurant re WHERE re.user_id = o.restaurant_id LIMIT 1), r.custom_id, CAST(o.restaurant_id AS CHAR)) AS restaurant_public_id, '
+        . 'du.name AS rider_name, COALESCE(du.phone, rd.Rider_Phone) AS rider_phone, COALESCE(du.vehicle_type, rd.vehicle_type) AS rider_vehicle_type, COALESCE(rd.Rider_Id, du.custom_id) AS rider_code, '
+        . $paymentColumns . ' FROM orders o '
+        . 'LEFT JOIN users r ON r.id = o.restaurant_id '
+        . 'LEFT JOIN users du ON du.id = o.rider_id '
+        . 'LEFT JOIN rider rd ON (rd.user_id = o.rider_id OR rd.Rider_Id = du.custom_id)'
+        . $ledgerJoin;
+}
 
 function order_restaurant_is_open($value): bool
 {
@@ -46,9 +63,26 @@ function order_payload(array $row, array $items = []): array
         'code' => $row['code'],
         'status' => $row['status'],
         'payment' => $row['payment'],
+        'paymentMethod' => $row['payment'],
+        'paymentStatus' => $row['payment'] === 'COD'
+            ? 'due_on_delivery'
+            : (($row['demo_payment_status'] ?? '') === 'succeeded' && ($row['demo_payment_method'] ?? '') === $row['payment'] ? 'succeeded' : 'not_recorded'),
+        'demoPayment' => ($row['demo_payment_status'] ?? '') === 'succeeded' && ($row['demo_payment_method'] ?? '') === $row['payment'] ? [
+            'method' => $row['demo_payment_method'],
+            'amount' => (float) $row['demo_payment_amount'],
+            'status' => $row['demo_payment_status'],
+            'transactionId' => $row['demo_transaction_id'],
+            'paidAt' => $row['demo_paid_at'],
+        ] : null,
         'customerId' => (string) $row['customer_id'],
         'restaurantId' => (string) $row['restaurant_id'],
+        'customerPublicId' => (string) ($row['customer_public_id'] ?? $row['customer_id']),
+        'restaurantPublicId' => (string) ($row['restaurant_public_id'] ?? $row['restaurant_id']),
         'riderId' => $row['rider_id'] !== null ? (string) $row['rider_id'] : null,
+        'riderName' => $row['rider_name'] ?? null,
+        'riderPhone' => $row['rider_phone'] ?? null,
+        'riderVehicleType' => $row['rider_vehicle_type'] ?? null,
+        'riderCode' => $row['rider_code'] ?? null,
         'customerName' => $row['customer_name'],
         'phone' => $row['phone'],
         'address' => $row['address'],
@@ -58,6 +92,7 @@ function order_payload(array $row, array $items = []): array
         'total' => (float) $row['total'],
         'createdAt' => $row['created_at'],
         'updatedAt' => $row['updated_at'],
+        'deliveredAt' => $row['delivered_at'] ?? null,
         'restaurantName' => $row['restaurant_name'],
         'restaurantAddress' => $row['restaurant_address'],
         'restaurantIsOpen' => (bool) $row['restaurant_is_open'],
@@ -83,34 +118,129 @@ function locked_fail(PDO $pdo, string $message, int $status = 409): void
     fail($message, $status);
 }
 
+function rider_earnings_payload(PDO $pdo, int $riderId): array
+{
+    $summary = $pdo->prepare("SELECT COUNT(*) AS deliveries, COALESCE(SUM(amount), 0) AS total_earnings,
+        COALESCE(SUM(CASE WHEN DATE(created_at) = CURDATE() THEN amount ELSE 0 END), 0) AS today_earnings,
+        COALESCE(SUM(CASE WHEN YEAR(created_at) = YEAR(CURDATE()) AND MONTH(created_at) = MONTH(CURDATE()) THEN amount ELSE 0 END), 0) AS month_earnings
+        FROM rider_commissions WHERE rider_id = ?");
+    $summary->execute([$riderId]);
+    $row = $summary->fetch() ?: [];
+
+    $period = clean($_GET['earningsPeriod'] ?? 'weekly', 12);
+    $period = in_array($period, ['weekly', 'monthly', 'yearly'], true) ? $period : 'weekly';
+    $dateExpr = $period === 'yearly' ? "DATE_FORMAT(created_at, '%Y-%m-01')" : ($period === 'monthly' ? 'DATE(created_at)' : "DATE_SUB(DATE(created_at), INTERVAL WEEKDAY(created_at) DAY)");
+    $start = $period === 'yearly' ? 'DATE_SUB(DATE_FORMAT(CURDATE(), \'%Y-01-01\'), INTERVAL 4 YEAR)' : ($period === 'monthly' ? 'DATE_SUB(CURDATE(), INTERVAL 29 DAY)' : 'DATE_SUB(DATE_SUB(CURDATE(), INTERVAL WEEKDAY(CURDATE()) DAY), INTERVAL 11 WEEK)');
+    $history = $pdo->prepare("SELECT {$dateExpr} AS period, COUNT(*) AS deliveries, SUM(amount) AS earnings
+        FROM rider_commissions WHERE rider_id = ? AND created_at >= {$start}
+        GROUP BY period ORDER BY period");
+    $history->execute([$riderId]);
+    return [
+        'completedDeliveries' => (int) ($row['deliveries'] ?? 0),
+        'totalEarnings' => (float) ($row['total_earnings'] ?? 0),
+        'todayEarnings' => (float) ($row['today_earnings'] ?? 0),
+        'monthlyEarnings' => (float) ($row['month_earnings'] ?? 0),
+        'history' => $history->fetchAll(),
+    ];
+}
+
+function restaurant_revenue_summary(PDO $pdo, int $restaurantId): array
+{
+    $paymentLedgerAvailable = demo_payment_table_available($pdo);
+    if (!$paymentLedgerAvailable) {
+        return [
+            'deliveredOrders' => 0,
+            'grossDeliveredRevenue' => null,
+            'riderCommission' => null,
+            'netRevenue' => null,
+            'uncommissionedDeliveredOrders' => null,
+            'paymentLedgerAvailable' => false,
+            'commissionLedgerAvailable' => false,
+        ];
+    }
+
+    try {
+        $pdo->query('SELECT 1 FROM rider_commissions LIMIT 0');
+    } catch (PDOException $error) {
+        $gross = $pdo->prepare("SELECT COUNT(*) AS delivered_orders, COALESCE(SUM(p.amount), 0) AS gross_revenue
+            FROM orders o INNER JOIN demo_payments p ON p.order_id = o.id
+                AND p.status = 'succeeded' AND BINARY p.payment_method = BINARY o.payment
+            WHERE o.restaurant_id = ? AND o.status = 'Delivered'");
+        $gross->execute([$restaurantId]);
+        $row = $gross->fetch() ?: [];
+        return [
+            'deliveredOrders' => (int) ($row['delivered_orders'] ?? 0),
+            'grossDeliveredRevenue' => (float) ($row['gross_revenue'] ?? 0),
+            'riderCommission' => null,
+            'netRevenue' => null,
+            'uncommissionedDeliveredOrders' => null,
+            'paymentLedgerAvailable' => true,
+            'commissionLedgerAvailable' => false,
+        ];
+    }
+
+    $stmt = $pdo->prepare("SELECT COUNT(*) AS delivered_orders,
+            COALESCE(SUM(p.amount), 0) AS gross_revenue,
+            COALESCE(SUM(rc.amount), 0) AS rider_commission,
+            COUNT(CASE WHEN rc.id IS NULL THEN 1 END) AS uncommissioned_deliveries
+        FROM orders o
+        INNER JOIN demo_payments p ON p.order_id = o.id
+            AND p.status = 'succeeded' AND BINARY p.payment_method = BINARY o.payment
+        LEFT JOIN rider_commissions rc ON rc.order_id = o.id AND rc.rider_id = o.rider_id AND rc.status = 'earned'
+        WHERE o.restaurant_id = ? AND o.status = 'Delivered'");
+    $stmt->execute([$restaurantId]);
+    $row = $stmt->fetch() ?: [];
+    $grossRevenue = (float) ($row['gross_revenue'] ?? 0);
+    $riderCommission = (float) ($row['rider_commission'] ?? 0);
+    $uncommissionedDeliveries = (int) ($row['uncommissioned_deliveries'] ?? 0);
+
+    return [
+        'deliveredOrders' => (int) ($row['delivered_orders'] ?? 0),
+        'grossDeliveredRevenue' => $grossRevenue,
+        'riderCommission' => $riderCommission,
+        'netRevenue' => $grossRevenue - $riderCommission,
+        'uncommissionedDeliveredOrders' => $uncommissionedDeliveries,
+        'paymentLedgerAvailable' => true,
+        'commissionLedgerAvailable' => true,
+    ];
+}
+
 $user = require_user();
 $pdo = db();
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 if ($method === 'GET') {
     if ($user['role'] === 'customer') {
-        $stmt = $pdo->prepare(ORDER_BASE_SELECT . ' WHERE o.customer_id = ? ORDER BY o.created_at DESC');
+        $stmt = $pdo->prepare(order_base_select($pdo) . ' WHERE o.customer_id = ? ORDER BY o.created_at DESC');
         $stmt->execute([(int) $user['id']]);
         json_response(['orders' => payloads_for_rows($pdo, $stmt->fetchAll())]);
     }
 
     if ($user['role'] === 'restaurant') {
-        $stmt = $pdo->prepare(ORDER_BASE_SELECT . ' WHERE o.restaurant_id = ? ORDER BY o.created_at DESC');
+        $stmt = $pdo->prepare(order_base_select($pdo) . ' WHERE o.restaurant_id = ? ORDER BY o.created_at DESC');
         $stmt->execute([(int) $user['id']]);
-        json_response(['orders' => payloads_for_rows($pdo, $stmt->fetchAll())]);
+        json_response([
+            'orders' => payloads_for_rows($pdo, $stmt->fetchAll()),
+            'financialSummary' => array_merge(
+                payment_financial_summary($pdo, 'o.restaurant_id = ?', [(int) $user['id']]),
+                restaurant_revenue_summary($pdo, (int) $user['id'])
+            ),
+            'paymentMethods' => demo_payment_method_totals($pdo, 'o.restaurant_id = ?', [(int) $user['id']]),
+        ]);
     }
 
     $available = $pdo->prepare(
-        ORDER_BASE_SELECT . " WHERE o.status = 'Ready for Pickup' AND o.rider_id IS NULL AND r.role = 'restaurant' AND (SELECT status FROM restaurant WHERE user_id = r.id) = 'approved' AND ? = 'approved' ORDER BY o.created_at ASC"
+        order_base_select($pdo) . " WHERE o.status = 'Ready for Pickup' AND o.rider_id IS NULL AND r.role = 'restaurant' AND (SELECT status FROM restaurant WHERE user_id = r.id) = 'approved' AND ? = 'approved' ORDER BY o.created_at ASC"
     );
     $available->execute([$user['approval_status'] ?? 'approved']);
 
-    $mine = $pdo->prepare(ORDER_BASE_SELECT . ' WHERE o.rider_id = ? ORDER BY o.created_at DESC');
+    $mine = $pdo->prepare(order_base_select($pdo) . ' WHERE o.rider_id = ? ORDER BY o.created_at DESC');
     $mine->execute([(int) $user['id']]);
 
     json_response([
         'available' => payloads_for_rows($pdo, $available->fetchAll()),
         'mine' => payloads_for_rows($pdo, $mine->fetchAll()),
+        'earnings' => rider_earnings_payload($pdo, (int) $user['id']),
     ]);
 }
 
@@ -125,6 +255,39 @@ if ($method === 'POST') {
     $address = clean($data['address'] ?? '', 255);
     $note = clean($data['note'] ?? '', 500);
     $items = $data['items'] ?? [];
+    $paymentMethod = clean($data['paymentMethod'] ?? 'COD', 20);
+    $isDemoPayment = is_demo_payment_method($paymentMethod);
+    $idempotencyKey = clean($data['idempotencyKey'] ?? '', 64);
+
+    if ($paymentMethod !== 'COD' && !$isDemoPayment) {
+        fail('Choose a supported payment method');
+    }
+    if ($isDemoPayment && !preg_match('/^[A-Za-z0-9-]{16,64}$/', $idempotencyKey)) {
+        fail('A valid checkout payment key is required');
+    }
+
+    if ($isDemoPayment && !demo_payment_table_available($pdo)) {
+        fail('Demo payment tracking is unavailable until the approved database migration is applied', 503);
+    }
+
+    if ($isDemoPayment) {
+        $existing = $pdo->prepare(
+            'SELECT o.id, o.payment FROM demo_payments p INNER JOIN orders o ON o.id = p.order_id
+             WHERE p.idempotency_key = ? AND o.customer_id = ? LIMIT 1'
+        );
+        $existing->execute([$idempotencyKey, (int) $user['id']]);
+        $existingOrder = $existing->fetch();
+        if ($existingOrder) {
+            if ($existingOrder['payment'] !== $paymentMethod) {
+                fail('This checkout key was already used for another payment method', 409);
+            }
+            $stmt = $pdo->prepare(order_base_select($pdo) . ' WHERE o.id = ?');
+            $stmt->execute([(int) $existingOrder['id']]);
+            $row = $stmt->fetch();
+            $itemsMap = order_items_map($pdo, [(int) $existingOrder['id']]);
+            json_response(['order' => order_payload($row, $itemsMap[(int) $existingOrder['id']] ?? [])]);
+        }
+    }
 
     if (!is_array($items) || !$items) {
         fail('Your cart is empty');
@@ -213,7 +376,7 @@ if ($method === 'POST') {
         $insertOrder = $pdo->prepare(
             "INSERT INTO orders
              (code, customer_id, restaurant_id, customer_name, phone, address, note, subtotal, delivery_fee, total, payment, status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COD', 'Placed')"
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Placed')"
         );
         $insertOrder->execute([
             $code,
@@ -226,6 +389,7 @@ if ($method === 'POST') {
             $subtotal,
             $deliveryFee,
             $total,
+            $paymentMethod,
         ]);
         $orderId = (int) $pdo->lastInsertId();
 
@@ -236,15 +400,39 @@ if ($method === 'POST') {
             $insertItem->execute([$orderId, $line['foodId'], $line['name'], $line['price'], $line['qty']]);
         }
 
+        if ($isDemoPayment) {
+            $transactionId = 'DEMO-' . strtoupper(bin2hex(random_bytes(12)));
+            $insertPayment = $pdo->prepare(
+                "INSERT INTO demo_payments (order_id, payment_method, amount, status, transaction_id, idempotency_key)
+                 VALUES (?, ?, ?, 'succeeded', ?, ?)"
+            );
+            $insertPayment->execute([$orderId, $paymentMethod, $total, $transactionId, $idempotencyKey]);
+        }
+
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
+        if ($isDemoPayment && $e instanceof PDOException) {
+            $existing = $pdo->prepare(
+                'SELECT o.id, o.payment FROM demo_payments p INNER JOIN orders o ON o.id = p.order_id
+                 WHERE p.idempotency_key = ? AND o.customer_id = ? LIMIT 1'
+            );
+            $existing->execute([$idempotencyKey, (int) $user['id']]);
+            $existingOrder = $existing->fetch();
+            if ($existingOrder && $existingOrder['payment'] === $paymentMethod) {
+                $stmt = $pdo->prepare(order_base_select($pdo) . ' WHERE o.id = ?');
+                $stmt->execute([(int) $existingOrder['id']]);
+                $row = $stmt->fetch();
+                $itemsMap = order_items_map($pdo, [(int) $existingOrder['id']]);
+                json_response(['order' => order_payload($row, $itemsMap[(int) $existingOrder['id']] ?? [])]);
+            }
+        }
         throw $e;
     }
 
-    $stmt = $pdo->prepare(ORDER_BASE_SELECT . ' WHERE o.id = ?');
+    $stmt = $pdo->prepare(order_base_select($pdo) . ' WHERE o.id = ?');
     $stmt->execute([$orderId]);
     $row = $stmt->fetch();
     $itemsMap = order_items_map($pdo, [$orderId]);
@@ -269,6 +457,7 @@ if ($method === 'PATCH' || $method === 'PUT') {
     }
 
     $pdo->beginTransaction();
+    try {
     $stmt = $pdo->prepare('SELECT * FROM orders WHERE code = ? LIMIT 1 FOR UPDATE');
     $stmt->execute([$code]);
     $order = $stmt->fetch();
@@ -300,7 +489,7 @@ if ($method === 'PATCH' || $method === 'PUT') {
             if ($order['rider_id'] !== null && (int) $order['rider_id'] !== (int) $user['id']) {
                 locked_fail($pdo, 'Another rider already picked up this order');
             }
-            $update = $pdo->prepare('UPDATE orders SET status = ?, rider_id = ?, updated_at = NOW() WHERE id = ?');
+            $update = $pdo->prepare('UPDATE orders SET status = ?, rider_id = ?, picked_up_at = COALESCE(picked_up_at, NOW()), updated_at = NOW() WHERE id = ?');
             $update->execute([$status, (int) $user['id'], $orderId]);
         } elseif ($status === 'On the Way' || $status === 'Delivered') {
             $needed = $status === 'On the Way' ? 'Picked Up' : 'On the Way';
@@ -310,16 +499,28 @@ if ($method === 'PATCH' || $method === 'PUT') {
             if ($current !== $needed) {
                 locked_fail($pdo, 'That status change is not allowed');
             }
-            $update = $pdo->prepare('UPDATE orders SET status = ?, updated_at = NOW() WHERE id = ?');
+            $update = $pdo->prepare($status === 'Delivered'
+                ? 'UPDATE orders SET status = ?, delivered_at = COALESCE(delivered_at, NOW()), updated_at = NOW() WHERE id = ?'
+                : 'UPDATE orders SET status = ?, updated_at = NOW() WHERE id = ?');
             $update->execute([$status, $orderId]);
+            if ($status === 'Delivered') {
+                $commission = $pdo->prepare("INSERT INTO rider_commissions (order_id, rider_id, amount, status) VALUES (?, ?, ?, 'earned')");
+                $commission->execute([$orderId, (int) $user['id'], RIDER_DELIVERY_COMMISSION]);
+            }
         } else {
             locked_fail($pdo, 'Riders can only pick up, update or deliver orders');
         }
     }
 
     $pdo->commit();
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $error;
+    }
 
-    $stmt = $pdo->prepare(ORDER_BASE_SELECT . ' WHERE o.id = ?');
+    $stmt = $pdo->prepare(order_base_select($pdo) . ' WHERE o.id = ?');
     $stmt->execute([$orderId]);
     $row = $stmt->fetch();
     $itemsMap = order_items_map($pdo, [$orderId]);

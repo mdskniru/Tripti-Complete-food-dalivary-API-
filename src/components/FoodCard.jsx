@@ -3,7 +3,7 @@ import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 import { money } from '../utils/format';
 
-export default function FoodCard({ food }) {
+export default function FoodCard({ food, showStockQuantity = false }) {
   const { addItem } = useCart();
   const { toast } = useToast();
 
@@ -40,6 +40,12 @@ export default function FoodCard({ food }) {
         <div>
           <h3 className="font-bold text-slate-900">{food.name}</h3>
           <p className="mt-0.5 text-xs font-medium text-slate-500">{food.restaurantName}</p>
+          <span className={`mt-2 inline-flex badge ${food.available ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'}`}>
+            {food.available ? 'Available' : 'Unavailable'}
+          </span>
+          {showStockQuantity && food.stockQuantity != null && (
+            <p className="mt-1 text-xs text-slate-500">Available quantity: {food.stockQuantity}</p>
+          )}
         </div>
         <p className="line-clamp-2 text-sm text-slate-500">{food.description}</p>
         <div className="mt-auto flex items-center justify-between gap-3 pt-3">

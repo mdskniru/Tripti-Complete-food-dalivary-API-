@@ -152,10 +152,11 @@ export default function MyOrders() {
                   </p>
                 </div>
                 <div className="text-right">
-                  <p className="text-xs text-slate-400">Total (COD)</p>
+                  <p className="text-xs text-slate-400">{order.payment === 'COD' ? 'Total · Cash on Delivery' : order.demoPayment ? `Demo Paid Amount · ${order.payment}` : `Order total · ${order.payment || 'payment not recorded'}`}</p>
                   <p className="text-lg font-black text-slate-900">
-                    {money(order.total)}
+                    {order.payment === 'COD' || !order.demoPayment ? money(order.total) : money(order.demoPayment.amount)}
                   </p>
+                  <p className={`text-[11px] font-bold ${order.payment === 'COD' ? 'text-amber-700' : order.demoPayment ? 'text-violet-700' : 'text-slate-500'}`}>{order.payment === 'COD' ? 'Pay on delivery' : order.demoPayment ? 'Demo payment successful' : 'Payment record unavailable'}</p>
                 </div>
               </div>
 

@@ -9,6 +9,12 @@ import { useToast } from '../context/ToastContext';
 import { money } from '../utils/format';
 import { hasErrors, isPhone } from '../utils/validate';
 
+const createCheckoutKey = () => {
+  const bytes = new Uint8Array(24);
+  window.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+};
+
 export default function Checkout() {
   const { currentUser } = useAuth();
   const { items, subtotal, deliveryFee, total, count, clearCart } = useCart();
@@ -25,6 +31,8 @@ export default function Checkout() {
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState('COD');
+  const [idempotencyKey, setIdempotencyKey] = useState(createCheckoutKey);
 
   const update = (field) => (event) => setForm((prev) => ({ ...prev, [field]: event.target.value }));
 
@@ -58,10 +66,12 @@ export default function Checkout() {
         phone: form.phone.trim(),
         address: form.address.trim(),
         note: form.note.trim(),
+        paymentMethod,
+        ...(paymentMethod !== 'COD' ? { idempotencyKey } : {}),
         items: items.map((item) => ({ foodId: item.food.id, qty: item.qty })),
       });
       clearCart();
-      toast('Order placed successfully');
+      toast(paymentMethod === 'COD' ? 'Order placed successfully' : 'Demo payment successful · no real money was charged');
       navigate(`/order-success/${order.code}`, { replace: true, state: { order } });
     } catch (error) {
       setServerError(error.message);
@@ -134,16 +144,21 @@ export default function Checkout() {
 
           <section className="card p-5">
             <h2 className="text-lg font-bold text-slate-900">Payment method</h2>
-            <div className="mt-3 flex items-start gap-3 rounded-xl border-2 border-brand-500 bg-brand-50/60 p-4">
-              <span className="mt-0.5 grid h-5 w-5 place-items-center rounded-full border-2 border-brand-600 bg-white">
-                <span className="h-2.5 w-2.5 rounded-full bg-brand-600" />
-              </span>
-              <div>
-                <p className="font-bold text-slate-900">Cash on Delivery</p>
-                <p className="text-sm text-slate-500">Pay the rider in cash when your order arrives.</p>
-              </div>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {[
+                { value: 'COD', label: 'Cash on Delivery', detail: 'Pay the rider when your order arrives.' },
+                { value: 'Demo bKash', label: 'Demo bKash', detail: 'Simulated payment · no real money.' },
+                { value: 'Demo Nagad', label: 'Demo Nagad', detail: 'Simulated payment · no real money.' },
+                { value: 'Demo Card', label: 'Demo Card', detail: 'Simulated payment · no real money.' },
+              ].map((option) => {
+                const selected = paymentMethod === option.value;
+                return <button key={option.value} type="button" role="radio" aria-checked={selected} onClick={() => { if (paymentMethod !== option.value) setIdempotencyKey(createCheckoutKey()); setPaymentMethod(option.value); }} className={`flex min-h-[82px] items-start gap-3 rounded-xl border-2 p-3 text-left transition ${selected ? 'border-brand-500 bg-brand-50/60' : 'border-slate-200 bg-white hover:border-brand-200'}`}>
+                  <span className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ${selected ? 'border-brand-600 bg-white' : 'border-slate-300 bg-white'}`}>{selected && <span className="h-2.5 w-2.5 rounded-full bg-brand-600"/>}</span>
+                  <span><span className="block font-bold text-slate-900">{option.label}</span><span className="mt-0.5 block text-xs text-slate-500">{option.detail}</span></span>
+                </button>;
+              })}
             </div>
-            <p className="mt-2 text-xs text-slate-400">Card and online payments are not available in this demo.</p>
+            {paymentMethod !== 'COD' && <p className="mt-3 rounded-lg bg-violet-50 px-3 py-2 text-xs font-semibold text-violet-800">Demo only. The backend will calculate the final order total and record a simulated successful transaction. No real money is charged.</p>}
           </section>
         </div>
 
@@ -175,7 +190,7 @@ export default function Checkout() {
             </div>
           </dl>
           <button type="submit" disabled={submitting} className="btn-primary mt-4 w-full">
-            {submitting ? 'Placing order…' : `Place order · ${money(total)}`}
+            {submitting ? (paymentMethod === 'COD' ? 'Placing order…' : 'Processing demo payment…') : paymentMethod === 'COD' ? `Place order · ${money(total)}` : `Pay Now · ${money(total)}`}
           </button>
           <Link to="/cart" className="btn-outline mt-2 w-full">Back to cart</Link>
         </aside>

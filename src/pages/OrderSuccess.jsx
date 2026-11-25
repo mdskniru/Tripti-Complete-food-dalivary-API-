@@ -47,9 +47,14 @@ export default function OrderSuccess() {
                     <span className="text-right font-semibold text-slate-800">{order.address}</span>
                   </div>
                   <div className="mt-2 flex justify-between gap-3">
-                    <span className="text-slate-500">Payment</span>
-                    <span className="font-semibold text-emerald-700">Cash on Delivery</span>
+                    <span className="text-slate-500">Payment method</span>
+                    <span className={`text-right font-semibold ${order.demoPayment ? 'text-violet-700' : 'text-slate-700'}`}>{order.payment || 'COD'}{order.demoPayment ? ' · simulated' : ''}</span>
                   </div>
+                  <div className="mt-2 flex justify-between gap-3">
+                    <span className="text-slate-500">Payment status</span>
+                    <span className={`text-right font-semibold ${order.demoPayment ? 'text-violet-700' : order.payment === 'COD' ? 'text-amber-700' : 'text-slate-600'}`}>{order.demoPayment ? 'Demo payment successful' : order.payment === 'COD' ? 'Pay on delivery' : 'Payment record unavailable'}</span>
+                  </div>
+                  {order.demoPayment?.transactionId && <div className="mt-2 flex justify-between gap-3"><span className="text-slate-500">Demo transaction</span><span className="break-all text-right font-mono text-xs text-slate-600">{order.demoPayment.transactionId}</span></div>}
                 </div>
 
                 <div>
@@ -58,9 +63,10 @@ export default function OrderSuccess() {
                 </div>
 
                 <div className="flex justify-between border-t border-slate-100 pt-3 text-base">
-                  <span className="font-bold text-slate-900">Total to pay</span>
-                  <span className="font-black text-slate-900">{money(order.total)}</span>
+                  <span className="font-bold text-slate-900">{order.payment === 'COD' ? 'Total to pay on delivery' : order.demoPayment ? 'Demo Paid Amount' : 'Order total'}</span>
+                  <span className="font-black text-slate-900">{money(order.payment === 'COD' || !order.demoPayment ? order.total : order.demoPayment.amount)}</span>
                 </div>
+                {order.demoPayment && <p className="text-xs font-semibold text-violet-700">Simulated demo payment only · no real money charged</p>}
               </>
             )}
 

@@ -91,52 +91,6 @@ function db(): PDO
     return $pdo;
 }
 
-function db_mysqli(): mysqli
-{
-    static $conn = null;
-    if ($conn instanceof mysqli) {
-        return $conn;
-    }
-
-    $conn = mysqli_init();
-    if (!$conn) {
-        throw new RuntimeException('mysqli_init failed');
-    }
-
-    if (DB_SSL) {
-        $caPath = DB_SSL_CA;
-        if ($caPath !== '' && file_exists($caPath)) {
-            mysqli_ssl_set($conn, null, null, $caPath, null, null);
-        } elseif (file_exists('/etc/ssl/certs/ca-certificates.crt')) {
-            mysqli_ssl_set($conn, null, null, '/etc/ssl/certs/ca-certificates.crt', null, null);
-        } elseif (file_exists('/etc/pki/tls/certs/ca-bundle.crt')) {
-            mysqli_ssl_set($conn, null, null, '/etc/pki/tls/certs/ca-bundle.crt', null, null);
-        } else {
-            mysqli_ssl_set($conn, null, null, null, null, null);
-        }
-        $conn->options(MYSQLI_OPT_SSL_VERIFY_SERVER_CERT, false);
-    }
-
-    $flags = DB_SSL ? MYSQLI_CLIENT_SSL : 0;
-    $connected = @mysqli_real_connect(
-        $conn,
-        DB_HOST,
-        DB_USER,
-        DB_PASS,
-        DB_NAME,
-        DB_PORT,
-        null,
-        $flags
-    );
-
-    if (!$connected) {
-        throw new RuntimeException('mysqli_real_connect failed: ' . mysqli_connect_error());
-    }
-
-    mysqli_set_charset($conn, 'utf8mb4');
-    return $conn;
-}
-
 function json_response(array $data, int $status = 200): void
 {
     http_response_code($status);

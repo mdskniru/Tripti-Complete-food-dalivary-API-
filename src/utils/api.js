@@ -46,8 +46,13 @@ export const api = {
   deleteFood: (id) => request(`/foods.php?id=${id}`, { method: 'DELETE' }),
   setOpen: (isOpen) => request('/restaurant.php', { method: 'PATCH', body: { isOpen } }),
   adminRequests: () => request('/admin.php'),
+  adminDashboard: (section = 'overview', params = {}) => {
+    const query = new URLSearchParams({ section, ...params });
+    return request(`/admin.php?${query.toString()}`);
+  },
   reviewRequest: (type, id, status) => request('/admin.php', { method: 'PATCH', body: { type, id, status } }),
-  orders: () => request('/orders.php'),
+  setFoodAvailability: (id, available) => request('/admin.php', { method: 'PATCH', body: { type: 'food', id, available } }),
+  orders: (params = {}) => request(`/orders.php${Object.keys(params).length ? `?${new URLSearchParams(params)}` : ''}`),
   placeOrder: (payload) => request('/orders.php', { method: 'POST', body: payload }),
   setOrderStatus: (code, status) => request('/orders.php', { method: 'PATCH', body: { code, status } }),
 };

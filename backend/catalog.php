@@ -27,6 +27,7 @@ $foods = $pdo->query(
 json_response([
     'restaurants' => array_map(static fn (array $row) => [
         'id' => !empty($row['custom_id']) ? (string) $row['custom_id'] : (int) $row['id'],
+        'userId' => (int) $row['id'],
         'name' => $row['restaurant_name'],
         'logo' => $row['logo'],
         'phone' => $row['phone'],
@@ -44,5 +45,6 @@ json_response([
         'category' => $row['category'],
         'image' => $row['image'],
         'available' => (bool) $row['available'],
+        'stockQuantity' => $row['stock_quantity'] !== null ? (int) $row['stock_quantity'] : null,
     ], $foods),
 ]);

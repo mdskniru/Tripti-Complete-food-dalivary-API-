@@ -57,7 +57,7 @@ export default function Footer() {
         <div>
           <h3 className="text-sm font-bold text-slate-800">Good to know</h3>
           <ul className="mt-3 space-y-2 text-sm text-slate-500">
-            <li>Cash on Delivery only</li>
+            <li>Cash on Delivery and demo online payments</li>
             <li>Delivery fee BDT 50</li>
             <li>Mirpur, Bangladesh</li>
           </ul>

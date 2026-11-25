@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import FoodCard from '../components/FoodCard';
 import EmptyState from '../components/EmptyState';
-import SmartImage from '../components/SmartImage';
 import { useFoods } from '../context/FoodsContext';
 import { API_BASE_URL } from '../utils/api';
 import { CATEGORIES } from '../utils/constants';
@@ -34,7 +33,7 @@ function SkeletonGrid() {
 }
 
 export default function Home() {
-  const { foods, restaurants, loading, error } = useFoods();
+  const { foods, loading, error } = useFoods();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All');
 
@@ -88,7 +87,6 @@ export default function Home() {
           </div>
 
           <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-xs font-medium text-slate-400">
-            <span>{restaurants.length} restaurants</span>
             <span>{foods.length} dishes on the menu</span>
             <span>Cash on Delivery</span>
           </div>
@@ -96,46 +94,6 @@ export default function Home() {
       </section>
 
       <div className="container-page py-10">
-        {restaurants.length > 0 && (
-          <section className="mb-10">
-            <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wide text-brand-600">Nearby kitchens</p>
-                <h2 className="section-title">Restaurants on Tripti</h2>
-              </div>
-              <p className="muted">Closed restaurants cannot take orders</p>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {restaurants.map((restaurant) => (
-                <div key={restaurant.id} className="card flex items-center gap-3 p-3.5">
-                  {restaurant.logo ? (
-                    <SmartImage
-                      src={restaurant.logo}
-                      alt={restaurant.name}
-                      className="h-12 w-12 shrink-0 rounded-xl object-cover"
-                    />
-                  ) : (
-                    <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-brand-100 text-lg font-black text-brand-700">
-                      {restaurant.name.charAt(0)}
-                    </span>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-bold text-slate-800">{restaurant.name}</p>
-                    <p className="truncate text-xs text-slate-500">{restaurant.address}</p>
-                  </div>
-                  <span
-                    className={`badge shrink-0 ${
-                      restaurant.isOpen ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'
-                    }`}
-                  >
-                    {restaurant.isOpen ? 'Open' : 'Closed'}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
         <section>
           <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
             <div>
@@ -206,21 +164,6 @@ export default function Home() {
           )}
         </section>
 
-        <section className="mt-14 grid gap-4 sm:grid-cols-3">
-          {[
-            ['1', 'Pick your meal', 'Browse dishes from local restaurants and add them to your cart.'],
-            ['2', 'Checkout with COD', 'Confirm your delivery details and pay cash when the food arrives.'],
-            ['3', 'Track every step', 'Follow your order from the kitchen to your door in real time.'],
-          ].map(([step, title, description]) => (
-            <div key={step} className="card p-5">
-              <span className="grid h-9 w-9 place-items-center rounded-full bg-brand-100 text-sm font-black text-brand-700">
-                {step}
-              </span>
-              <h3 className="mt-3 font-bold text-slate-900">{title}</h3>
-              <p className="mt-1 text-sm text-slate-500">{description}</p>
-            </div>
-          ))}
-        </section>
       </div>
     </>
   );

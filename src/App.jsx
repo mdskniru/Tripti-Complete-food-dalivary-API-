@@ -10,6 +10,8 @@ import Cart from './pages/Cart';
 import Checkout from './pages/Checkout';
 import OrderSuccess from './pages/OrderSuccess';
 import MyOrders from './pages/MyOrders';
+import Restaurants from './pages/Restaurants';
+import RestaurantMenu from './pages/RestaurantMenu';
 import RestaurantDashboard from './pages/RestaurantDashboard';
 import RiderDashboard from './pages/RiderDashboard';
 import AdminDashboard from './pages/AdminDashboard';
@@ -42,6 +44,8 @@ export default function App() {
       <Routes>
         <Route element={<SiteLayout />}>
           <Route path="/" element={<Home />} />
+          <Route path="/restaurants" element={<Restaurants />} />
+          <Route path="/restaurants/:restaurantId" element={<RestaurantMenu />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignupPage />} />
           <Route path="/cart" element={<Cart />} />
@@ -65,38 +69,37 @@ export default function App() {
 
           <Route path="/restaurant/signup" element={<SignupPage role="restaurant" />} />
           <Route path="/restaurant/login" element={<LoginPage role="restaurant" />} />
-          <Route
-            path="/restaurant/dashboard"
-            element={
-              <ProtectedRoute role="restaurant">
-                <RestaurantDashboard />
-              </ProtectedRoute>
-            }
-          />
 
           <Route path="/rider/signup" element={<SignupPage role="rider" />} />
           <Route path="/rider/login" element={<LoginPage role="rider" />} />
-          <Route
-            path="/rider/dashboard"
-            element={
-              <ProtectedRoute role="rider">
-                <RiderDashboard />
-              </ProtectedRoute>
-            }
-          />
 
           <Route path="/admin/login" element={<LoginPage role="admin" />} />
-          <Route
-            path="/admin/dashboard"
-            element={
-              <ProtectedRoute role="admin">
-                <AdminDashboard />
-              </ProtectedRoute>
-            }
-          />
-
           <Route path="*" element={<NotFound />} />
         </Route>
+        <Route
+          path="/admin/dashboard"
+          element={
+            <ProtectedRoute role="admin">
+              <AdminDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/restaurant/dashboard"
+          element={
+            <ProtectedRoute role="restaurant">
+              <RestaurantDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/rider/dashboard"
+          element={
+            <ProtectedRoute role="rider">
+              <RiderDashboard />
+            </ProtectedRoute>
+          }
+        />
       </Routes>
     </>
   );

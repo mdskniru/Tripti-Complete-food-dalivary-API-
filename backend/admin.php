@@ -2,36 +2,396 @@
 declare(strict_types=1);
 
 require __DIR__ . '/config.php';
+require __DIR__ . '/payment_helpers.php';
 
-$admin = require_user(['admin']);
+require_user(['admin']);
 $pdo = db();
+$demoLedgerAvailable = demo_payment_table_available($pdo);
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
-if ($method === 'GET') {
-    $restaurants = $pdo->query(
-        "SELECT Restaurant_Id AS id, Restaurant_Name AS business_name, Restaurant_Owner AS name,
-                Restaurant_Email AS email, Restaurant_Phone AS phone, Restaurant_Address AS address,
-                status, created_at AS created_at
-         FROM restaurant WHERE status = 'pending' ORDER BY created_at ASC"
-    )->fetchAll();
-    $riders = $pdo->query(
-        "SELECT Rider_Id AS id, Rider_Name AS name, Rider_Email AS email, Rider_Phone AS phone,
-                vehicle_type, status, created_at AS created_at
-         FROM rider WHERE status = 'pending' ORDER BY created_at ASC"
-    )->fetchAll();
-    $totalFoods = (int) $pdo->query('SELECT COUNT(*) FROM foods')->fetchColumn();
-    $totalRestaurants = (int) $pdo->query('SELECT COUNT(*) FROM restaurant')->fetchColumn();
-    $totalRiders = (int) $pdo->query('SELECT COUNT(*) FROM rider')->fetchColumn();
+function admin_page(PDO $pdo, string $countSql, string $rowsSql, array $params, int $page, int $limit): array
+{
+    $count = $pdo->prepare($countSql);
+    $count->execute($params);
+    $total = (int) $count->fetchColumn();
 
-    json_response([
-        'restaurants' => $restaurants,
-        'riders' => $riders,
-        'pendingRestaurants' => count($restaurants),
-        'pendingRiders' => count($riders),
-        'totalFoods' => $totalFoods,
-        'totalRestaurants' => $totalRestaurants,
-        'totalRiders' => $totalRiders,
-    ]);
+    $rows = $pdo->prepare($rowsSql);
+    $rows->execute([...$params, $limit, ($page - 1) * $limit]);
+
+    return [
+        'items' => $rows->fetchAll(),
+        'pagination' => ['page' => $page, 'limit' => $limit, 'total' => $total, 'pages' => (int) ceil($total / $limit)],
+    ];
+}
+
+function admin_counts(PDO $pdo): array
+{
+    $counts = [];
+    foreach (['rider', 'restaurant', 'foods', 'orders'] as $table) {
+        $counts[$table] = (int) $pdo->query("SELECT COUNT(*) FROM {$table}")->fetchColumn();
+    }
+
+    $customerCount = (int) $pdo->query("SELECT (SELECT COUNT(*) FROM users WHERE role = 'customer') + (SELECT COUNT(*) FROM customer c LEFT JOIN users u ON u.email = c.Customer_Email AND u.role = 'customer' WHERE u.id IS NULL)")->fetchColumn();
+    $orderingCustomerCount = (int) $pdo->query("SELECT COUNT(DISTINCT customer_id) FROM orders")->fetchColumn();
+    $orders = $pdo->query("SELECT status, COUNT(*) AS count FROM orders GROUP BY status")->fetchAll();
+    $orderStatuses = [];
+    foreach ($orders as $row) {
+        $orderStatuses[$row['status']] = (int) $row['count'];
+    }
+
+    $weekly = $pdo->query(
+        "SELECT DATE(created_at) AS day, COUNT(*) AS orders
+         FROM orders WHERE created_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+         GROUP BY DATE(created_at) ORDER BY day"
+    )->fetchAll();
+
+    $financials = payment_financial_summary($pdo);
+    $deliveredQuantity = (int) $pdo->query(
+        "SELECT COALESCE(SUM(oi.qty), 0) FROM order_items oi
+         INNER JOIN orders o ON o.id = oi.order_id WHERE o.status = 'Delivered'"
+    )->fetchColumn();
+
+    return [
+        'totalCustomers' => $customerCount,
+        'orderingCustomers' => $orderingCustomerCount,
+        'activeCustomers' => null,
+        'totalRiders' => $counts['rider'],
+        'approvedRiders' => (int) $pdo->query("SELECT COUNT(*) FROM rider WHERE status = 'approved'")->fetchColumn(),
+        'rejectedRiders' => (int) $pdo->query("SELECT COUNT(*) FROM rider WHERE status = 'rejected'")->fetchColumn(),
+        'pendingRiders' => (int) $pdo->query("SELECT COUNT(*) FROM rider WHERE status = 'pending'")->fetchColumn(),
+        'totalRestaurants' => $counts['restaurant'],
+        'approvedRestaurants' => (int) $pdo->query("SELECT COUNT(*) FROM restaurant WHERE status = 'approved'")->fetchColumn(),
+        'rejectedRestaurants' => (int) $pdo->query("SELECT COUNT(*) FROM restaurant WHERE status = 'rejected'")->fetchColumn(),
+        'pendingRestaurants' => (int) $pdo->query("SELECT COUNT(*) FROM restaurant WHERE status = 'pending'")->fetchColumn(),
+        'totalFoods' => $counts['foods'],
+        'approvedFoods' => null,
+        'pendingFoods' => null,
+        'availableFoods' => (int) $pdo->query('SELECT COUNT(*) FROM foods WHERE available = 1')->fetchColumn(),
+        'totalOrders' => $counts['orders'],
+        'deliveredOrders' => $orderStatuses['Delivered'] ?? 0,
+        'placedOrders' => $orderStatuses['Placed'] ?? 0,
+        'acceptedOrders' => $orderStatuses['Accepted'] ?? 0,
+        'readyForPickupOrders' => $orderStatuses['Ready for Pickup'] ?? 0,
+        'pickedUpOrders' => $orderStatuses['Picked Up'] ?? 0,
+        'onTheWayOrders' => $orderStatuses['On the Way'] ?? 0,
+        'rejectedOrders' => $orderStatuses['Rejected'] ?? 0,
+        'totalDeliveries' => (int) $pdo->query("SELECT COUNT(*) FROM orders WHERE rider_id IS NOT NULL")->fetchColumn(),
+        'activeDeliveries' => ($orderStatuses['Picked Up'] ?? 0) + ($orderStatuses['On the Way'] ?? 0),
+        'completedDeliveries' => $orderStatuses['Delivered'] ?? 0,
+        'pendingDeliveries' => ($orderStatuses['Ready for Pickup'] ?? 0) + ($orderStatuses['Picked Up'] ?? 0) + ($orderStatuses['On the Way'] ?? 0),
+        'deliveredFoodQuantity' => $deliveredQuantity,
+        'totalOrderValue' => $financials['orderValue'],
+        'demoPaidAmount' => $financials['demoPaidAmount'],
+        'demoPaymentLedgerAvailable' => $financials['demoPaymentLedgerAvailable'],
+        'demoPaidCount' => $financials['demoPaidCount'],
+        'codOrderValue' => $financials['codOrderValue'],
+        'codOrderCount' => $financials['codOrderCount'],
+        'codCollectionTracked' => false,
+        'orderStatuses' => $orderStatuses,
+        'weeklyOrders' => $weekly,
+    ];
+}
+
+function fill_order_periods(array $rows, string $startDate, int $periodCount, int $stepDays): array
+{
+    $byDate = [];
+    foreach ($rows as $row) {
+        $byDate[$row['period']] = $row;
+    }
+    $periods = [];
+    $start = new DateTimeImmutable($startDate);
+    for ($i = 0; $i < $periodCount; $i++) {
+        $date = $start->modify('+' . ($i * $stepDays) . ' days')->format('Y-m-d');
+        $row = $byDate[$date] ?? ['period' => $date, 'orders' => 0, 'order_value' => 0, 'demo_paid_amount' => 0];
+        $row['orders'] = (int) $row['orders'];
+        $periods[] = $row;
+    }
+    return $periods;
+}
+
+if ($method === 'GET') {
+    $section = clean($_GET['section'] ?? 'overview', 30);
+    $page = max(1, (int) ($_GET['page'] ?? 1));
+    $limit = min(50, max(1, (int) ($_GET['limit'] ?? 10)));
+    $query = clean($_GET['q'] ?? '', 120);
+    $status = clean($_GET['status'] ?? '', 30);
+    $like = '%' . $query . '%';
+    $response = ['overview' => admin_counts($pdo)];
+    $customerSource = "(SELECT CAST(u.id AS CHAR) AS id, COALESCE(u.custom_id, CAST(u.id AS CHAR)) AS public_id, u.id AS user_id, u.name, u.email, u.phone, u.address, u.created_at FROM users u WHERE u.role = 'customer'
+        UNION ALL
+        SELECT CONCAT('legacy:', c.Customer_Id) AS id, c.Customer_Id AS public_id, NULL AS user_id, c.Customer_Name AS name, c.Customer_Email AS email, c.Customer_Phone AS phone, c.Customer_Address AS address, c.created_at FROM customer c LEFT JOIN users u ON u.email = c.Customer_Email AND u.role = 'customer' WHERE u.id IS NULL) cu";
+
+    if ($section === 'overview' || $section === '') {
+        $restaurants = $pdo->query(
+            "SELECT Restaurant_Id AS id, Restaurant_Name AS business_name, Restaurant_Owner AS name,
+                    Restaurant_Email AS email, Restaurant_Phone AS phone, Restaurant_Address AS address,
+                    status, created_at
+             FROM restaurant WHERE status = 'pending' ORDER BY created_at ASC LIMIT 5"
+        )->fetchAll();
+        $riders = $pdo->query(
+            "SELECT Rider_Id AS id, Rider_Name AS name, Rider_Email AS email, Rider_Phone AS phone,
+                    vehicle_type, status, created_at
+             FROM rider WHERE status = 'pending' ORDER BY created_at ASC LIMIT 5"
+        )->fetchAll();
+        $response['restaurants'] = $restaurants;
+        $response['riders'] = $riders;
+        $response['pendingRestaurants'] = $response['overview']['pendingRestaurants'];
+        $response['pendingRiders'] = $response['overview']['pendingRiders'];
+        $response['totalFoods'] = $response['overview']['totalFoods'];
+        $response['totalRestaurants'] = $response['overview']['totalRestaurants'];
+        $response['totalRiders'] = $response['overview']['totalRiders'];
+    } elseif ($section === 'customers') {
+        $where = ['1 = 1'];
+        $params = [];
+        if ($query !== '') { $where[] = '(cu.name LIKE ? OR cu.email LIKE ? OR cu.phone LIKE ? OR cu.public_id LIKE ?)'; array_push($params, $like, $like, $like, $like); }
+        $condition = implode(' AND ', $where);
+        $response += admin_page($pdo, "SELECT COUNT(*) FROM {$customerSource} WHERE {$condition}",
+            "SELECT cu.id, cu.user_id, cu.public_id, cu.name, cu.email, cu.phone, cu.address, cu.created_at,
+                    (SELECT COUNT(*) FROM orders o WHERE o.customer_id = cu.user_id) AS order_count,
+                    (SELECT COALESCE(SUM(CASE WHEN o.status <> 'Rejected' THEN o.total ELSE 0 END), 0) FROM orders o WHERE o.customer_id = cu.user_id) AS order_value,
+                    (SELECT MAX(o.created_at) FROM orders o WHERE o.customer_id = cu.user_id) AS last_order_at
+             FROM {$customerSource} WHERE {$condition} ORDER BY cu.created_at DESC LIMIT ? OFFSET ?", $params, $page, $limit);
+        $response['filters'] = ['query' => $query];
+        $customerKey = clean($_GET['id'] ?? '', 80);
+        if (preg_match('/^[0-9]+$/', $customerKey)) {
+            $detail = $pdo->prepare("SELECT CAST(u.id AS CHAR) AS id, COALESCE(u.custom_id, CAST(u.id AS CHAR)) AS public_id, u.name, u.email, u.phone, u.address, u.created_at FROM users u WHERE u.id = ? AND u.role = 'customer'");
+            $detail->execute([(int) $customerKey]);
+            $response['selected'] = $detail->fetch() ?: null;
+            $orders = $pdo->prepare("SELECT code, total, payment, status, created_at FROM orders WHERE customer_id = ? ORDER BY created_at DESC LIMIT 20");
+            $orders->execute([(int) $customerKey]);
+            $response['orderHistory'] = $orders->fetchAll();
+        } elseif (str_starts_with($customerKey, 'legacy:')) {
+            $legacyId = substr($customerKey, 7);
+            $detail = $pdo->prepare("SELECT CONCAT('legacy:', Customer_Id) AS id, Customer_Id AS public_id, Customer_Name AS name, Customer_Email AS email, Customer_Phone AS phone, Customer_Address AS address, created_at FROM customer WHERE Customer_Id = ?");
+            $detail->execute([$legacyId]);
+            $response['selected'] = $detail->fetch() ?: null;
+            $response['orderHistory'] = [];
+        }
+    } elseif ($section === 'riders') {
+        $where = ['1 = 1'];
+        $params = [];
+        if ($query !== '') {
+            $where[] = '(d.Rider_Id LIKE ? OR d.Rider_Name LIKE ? OR d.Rider_Email LIKE ? OR d.Rider_Phone LIKE ?)';
+            array_push($params, $like, $like, $like, $like);
+        }
+        if (in_array($status, ['pending', 'approved', 'rejected'], true)) {
+            $where[] = 'd.status = ?';
+            $params[] = $status;
+        }
+        $condition = implode(' AND ', $where);
+        $response += admin_page(
+            $pdo,
+            "SELECT COUNT(*) FROM rider d WHERE {$condition}",
+            "SELECT d.Rider_Id AS id, d.user_id, d.Rider_Name AS name, d.Rider_Email AS email,
+                    d.Rider_Phone AS phone, COALESCE(u.address, '') AS address, d.vehicle_type,
+                    d.status, d.created_at, COALESCE(u.custom_id, d.Rider_Id) AS public_id,
+                    (SELECT COUNT(*) FROM orders o WHERE o.rider_id = d.user_id) AS assigned_orders,
+                    (SELECT COUNT(*) FROM orders o WHERE o.rider_id = d.user_id AND o.status IN ('Picked Up', 'On the Way', 'Delivered')) AS picked_up_orders,
+                    (SELECT COUNT(*) FROM orders o WHERE o.rider_id = d.user_id AND o.status = 'Delivered') AS delivered_orders
+             FROM rider d LEFT JOIN users u ON u.id = d.user_id
+             WHERE {$condition} ORDER BY d.created_at DESC LIMIT ? OFFSET ?",
+            $params, $page, $limit
+        );
+        $response['filters'] = ['status' => $status, 'query' => $query];
+        $riderKey = clean($_GET['id'] ?? '', 80);
+        if ($riderKey !== '') {
+            $rDetail = $pdo->prepare(
+                "SELECT d.Rider_Id AS id, d.user_id, d.Rider_Name AS name, d.Rider_Email AS email,
+                        d.Rider_Phone AS phone, COALESCE(u.address, '') AS address, d.vehicle_type,
+                        d.status, d.created_at, COALESCE(u.custom_id, d.Rider_Id) AS public_id,
+                        (SELECT COUNT(*) FROM orders o WHERE o.rider_id = d.user_id) AS assigned_orders,
+                        (SELECT COUNT(*) FROM orders o WHERE o.rider_id = d.user_id AND o.status IN ('Picked Up', 'On the Way', 'Delivered')) AS picked_up_orders,
+                        (SELECT COUNT(*) FROM orders o WHERE o.rider_id = d.user_id AND o.status = 'Delivered') AS delivered_orders
+                 FROM rider d LEFT JOIN users u ON u.id = d.user_id
+                 WHERE d.Rider_Id = ? OR CAST(d.user_id AS CHAR) = ?"
+            );
+            $rDetail->execute([$riderKey, $riderKey]);
+            $response['selected'] = $rDetail->fetch() ?: null;
+        }
+    } elseif ($section === 'restaurants') {
+        $where = ['1 = 1'];
+        $params = [];
+        if ($query !== '') {
+            $where[] = '(r.Restaurant_Id LIKE ? OR r.Restaurant_Name LIKE ? OR r.Restaurant_Email LIKE ?)';
+            array_push($params, $like, $like, $like);
+        }
+        if (in_array($status, ['pending', 'approved', 'rejected'], true)) {
+            $where[] = 'r.status = ?';
+            $params[] = $status;
+        }
+        $condition = implode(' AND ', $where);
+        $response += admin_page(
+            $pdo,
+            "SELECT COUNT(*) FROM restaurant r WHERE {$condition}",
+            "SELECT r.Restaurant_Id AS id, r.user_id, r.Restaurant_Name AS name,
+                    r.Restaurant_Owner AS owner, r.Restaurant_Email AS email, r.Restaurant_Phone AS phone,
+                    r.Restaurant_Address AS address, r.logo, r.is_open, r.status, r.created_at,
+                    COALESCE(u.custom_id, r.Restaurant_Id) AS public_id,
+                    (SELECT COUNT(*) FROM foods f WHERE f.restaurant_id = r.user_id) AS food_count,
+                    (SELECT COUNT(*) FROM orders o WHERE o.restaurant_id = r.user_id) AS order_count,
+                    (SELECT COALESCE(SUM(CASE WHEN o.status <> 'Rejected' THEN o.total ELSE 0 END), 0) FROM orders o WHERE o.restaurant_id = r.user_id) AS order_value,
+                    (SELECT COUNT(*) FROM orders o WHERE o.restaurant_id = r.user_id AND o.status = 'Delivered') AS delivered_count
+             FROM restaurant r LEFT JOIN users u ON u.id = r.user_id
+             WHERE {$condition} ORDER BY r.created_at DESC LIMIT ? OFFSET ?",
+            $params, $page, $limit
+        );
+        $response['filters'] = ['status' => $status, 'query' => $query];
+    } elseif ($section === 'foods') {
+        $where = ['1 = 1'];
+        $params = [];
+        if ($query !== '') {
+            $where[] = '(f.name LIKE ? OR u.restaurant_name LIKE ?)';
+            array_push($params, $like, $like);
+        }
+        if ($status === 'available' || $status === 'unavailable') {
+            $where[] = 'f.available = ?';
+            $params[] = $status === 'available' ? 1 : 0;
+        }
+        $restaurantId = clean($_GET['restaurant'] ?? '', 50);
+        if ($restaurantId !== '') {
+            $where[] = '(r.Restaurant_Id = ? OR CAST(f.restaurant_id AS CHAR) = ?)';
+            array_push($params, $restaurantId, $restaurantId);
+        }
+        $condition = implode(' AND ', $where);
+        $response += admin_page(
+            $pdo,
+            "SELECT COUNT(*) FROM foods f LEFT JOIN users u ON u.id = f.restaurant_id LEFT JOIN restaurant r ON r.user_id = f.restaurant_id WHERE {$condition}",
+            "SELECT f.id, f.restaurant_id, f.name, f.description, f.price, f.category, f.image,
+                    f.available, f.created_at, u.restaurant_name,
+                    COALESCE(r.Restaurant_Id, CAST(f.restaurant_id AS CHAR)) AS restaurant_public_id
+             FROM foods f LEFT JOIN users u ON u.id = f.restaurant_id
+             LEFT JOIN restaurant r ON r.user_id = f.restaurant_id
+             WHERE {$condition} ORDER BY f.created_at DESC LIMIT ? OFFSET ?",
+            $params, $page, $limit
+        );
+        $response['restaurantOptions'] = $pdo->query(
+            "SELECT Restaurant_Id AS id, Restaurant_Name AS name FROM restaurant ORDER BY Restaurant_Name"
+        )->fetchAll();
+        $response['filters'] = ['status' => $status, 'query' => $query, 'restaurant' => $restaurantId];
+    } elseif ($section === 'orders' || $section === 'deliveries' || $section === 'payments') {
+        $where = ['1 = 1'];
+        $params = [];
+        if ($query !== '') {
+            $where[] = '(o.code LIKE ? OR o.customer_name LIKE ? OR ru.restaurant_name LIKE ? OR du.name LIKE ?)';
+            array_push($params, $like, $like, $like, $like);
+        }
+        if ($status !== '' && in_array($status, ['Placed', 'Accepted', 'Ready for Pickup', 'Picked Up', 'On the Way', 'Delivered', 'Rejected'], true)) {
+            $where[] = 'o.status = ?';
+            $params[] = $status;
+        }
+        if ($section === 'deliveries') {
+            $where[] = "o.status IN ('Ready for Pickup', 'Picked Up', 'On the Way', 'Delivered')";
+        }
+        $payment = clean($_GET['payment'] ?? '', 20);
+        if ($section === 'payments' && in_array($payment, ['COD', ...DEMO_PAYMENT_METHODS], true)) {
+            $where[] = 'o.payment = ?';
+            $params[] = $payment;
+        }
+        $condition = implode(' AND ', $where);
+        $from = 'FROM orders o LEFT JOIN users ru ON ru.id = o.restaurant_id LEFT JOIN users du ON du.id = o.rider_id' . ($demoLedgerAvailable ? ' LEFT JOIN demo_payments dp ON dp.order_id = o.id' : '');
+        $paymentStatusExpr = $demoLedgerAvailable ? "CASE WHEN o.payment = 'COD' THEN 'due_on_delivery' WHEN dp.status = 'succeeded' AND BINARY dp.payment_method = BINARY o.payment THEN 'succeeded' ELSE 'not_recorded' END" : "CASE WHEN o.payment = 'COD' THEN 'due_on_delivery' ELSE 'not_recorded' END";
+        $demoAmountExpr = $demoLedgerAvailable ? 'CASE WHEN BINARY dp.payment_method = BINARY o.payment THEN dp.amount ELSE NULL END' : 'NULL';
+        $transactionExpr = $demoLedgerAvailable ? 'CASE WHEN BINARY dp.payment_method = BINARY o.payment THEN dp.transaction_id ELSE NULL END' : 'NULL';
+        $paymentDateExpr = $demoLedgerAvailable ? 'CASE WHEN BINARY dp.payment_method = BINARY o.payment THEN dp.created_at ELSE NULL END' : 'NULL';
+        $response += admin_page(
+            $pdo,
+            "SELECT COUNT(*) {$from} WHERE {$condition}",
+            "SELECT o.id, o.code, o.customer_name, o.customer_id, o.restaurant_id, o.rider_id,
+                    ru.restaurant_name, du.name AS rider_name, o.subtotal, o.delivery_fee, o.total,
+                    o.payment, o.status, o.created_at, o.updated_at,
+                    {$paymentStatusExpr} AS payment_status,
+                    {$demoAmountExpr} AS demo_paid_amount, {$transactionExpr} AS transaction_id, {$paymentDateExpr} AS payment_date,
+                    (SELECT COALESCE(SUM(oi.qty), 0) FROM order_items oi WHERE oi.order_id = o.id) AS quantity,
+                    (SELECT GROUP_CONCAT(CONCAT(oi.name, ' × ', oi.qty) ORDER BY oi.id SEPARATOR ', ')
+                     FROM order_items oi WHERE oi.order_id = o.id) AS items
+             {$from} WHERE {$condition} ORDER BY o.created_at DESC LIMIT ? OFFSET ?",
+            $params, $page, $limit
+        );
+        $response['filters'] = ['status' => $status, 'query' => $query, 'payment' => $payment];
+        if ($section === 'payments') {
+            $response['paymentTrackingAvailable'] = $demoLedgerAvailable;
+        $response['demoPaymentLedgerAvailable'] = $demoLedgerAvailable;
+            $response['demoPaymentsSimulated'] = true;
+            $response['codCollectionTrackingAvailable'] = false;
+            $response['paymentMethods'] = demo_payment_method_totals($pdo);
+            $response['financialSummary'] = payment_financial_summary($pdo);
+        }
+    } elseif ($section === 'reports') {
+        $reportJoin = $demoLedgerAvailable ? ' LEFT JOIN demo_payments dp ON dp.order_id = o.id' : '';
+        $reportPaid = $demoLedgerAvailable ? "COALESCE(SUM(CASE WHEN dp.status = 'succeeded' AND BINARY dp.payment_method = BINARY o.payment THEN dp.amount ELSE 0 END), 0)" : 'NULL';
+        $today = $pdo->query('SELECT CURDATE()')->fetchColumn();
+        $dailyStart = (new DateTimeImmutable((string) $today))->modify('-6 days')->format('Y-m-d');
+        $dailyRows = $pdo->query(
+            "SELECT DATE(o.created_at) AS period, COUNT(DISTINCT o.id) AS orders,
+                    COALESCE(SUM(CASE WHEN o.status <> 'Rejected' THEN o.total ELSE 0 END), 0) AS order_value,
+                    {$reportPaid} AS demo_paid_amount
+             FROM orders o{$reportJoin}
+             WHERE o.created_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY) AND o.created_at < DATE_ADD(CURDATE(), INTERVAL 1 DAY)
+             GROUP BY DATE(o.created_at) ORDER BY period"
+        )->fetchAll();
+        $response['dailyOrders'] = fill_order_periods($dailyRows, $dailyStart, 7, 1);
+        $response['monthlyOrders'] = $pdo->query(
+            "SELECT DATE_FORMAT(o.created_at, '%Y-%m') AS period, COUNT(DISTINCT o.id) AS orders,
+                    COALESCE(SUM(CASE WHEN o.status <> 'Rejected' THEN o.total ELSE 0 END), 0) AS order_value,
+                    {$reportPaid} AS demo_paid_amount
+             FROM orders o{$reportJoin}
+             WHERE o.created_at >= DATE_SUB(CURDATE(), INTERVAL 11 MONTH) GROUP BY DATE_FORMAT(o.created_at, '%Y-%m') ORDER BY period"
+        )->fetchAll();
+        $weeklyStart = (new DateTimeImmutable((string) $today))->modify('monday this week')->modify('-11 weeks');
+        $weeklyRows = $pdo->query(
+            "SELECT DATE_SUB(DATE(o.created_at), INTERVAL WEEKDAY(o.created_at) DAY) AS period,
+                    COUNT(DISTINCT o.id) AS orders,
+                    COALESCE(SUM(CASE WHEN o.status <> 'Rejected' THEN o.total ELSE 0 END), 0) AS order_value,
+                    {$reportPaid} AS demo_paid_amount
+             FROM orders o{$reportJoin}
+             WHERE o.created_at >= DATE_SUB(DATE_SUB(CURDATE(), INTERVAL WEEKDAY(CURDATE()) DAY), INTERVAL 11 WEEK)
+               AND o.created_at < DATE_ADD(CURDATE(), INTERVAL 1 DAY)
+             GROUP BY DATE_SUB(DATE(o.created_at), INTERVAL WEEKDAY(o.created_at) DAY) ORDER BY period"
+        )->fetchAll();
+        $response['weeklyOrders'] = fill_order_periods($weeklyRows, $weeklyStart->format('Y-m-d'), 12, 7);
+        $response['dailyDeliveredOrders'] = $pdo->query(
+            "SELECT DATE(updated_at) AS period, COUNT(*) AS delivered
+             FROM orders WHERE status = 'Delivered' AND updated_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+             GROUP BY DATE(updated_at) ORDER BY period"
+        )->fetchAll();
+        $response['restaurantPerformance'] = $pdo->query(
+            "SELECT r.Restaurant_Name AS name, COUNT(o.id) AS orders,
+                    COALESCE(SUM(CASE WHEN o.status = 'Delivered' THEN 1 ELSE 0 END), 0) AS delivered
+             FROM restaurant r LEFT JOIN orders o ON o.restaurant_id = r.user_id
+             GROUP BY r.Restaurant_Id, r.Restaurant_Name ORDER BY orders DESC LIMIT 10"
+        )->fetchAll();
+        $response['riderPerformance'] = $pdo->query(
+            "SELECT d.Rider_Name AS name, COUNT(o.id) AS assigned,
+                    COALESCE(SUM(CASE WHEN o.status = 'Delivered' THEN 1 ELSE 0 END), 0) AS delivered
+             FROM rider d LEFT JOIN orders o ON o.rider_id = d.user_id
+             GROUP BY d.Rider_Id, d.Rider_Name ORDER BY assigned DESC LIMIT 10"
+        )->fetchAll();
+        $response['paymentMethods'] = demo_payment_method_totals($pdo);
+        $response['financialSummary'] = payment_financial_summary($pdo);
+    } elseif ($section === 'search') {
+        if ($query === '') {
+            $response['results'] = ['customers' => [], 'riders' => [], 'restaurants' => [], 'foods' => [], 'orders' => []];
+        } else {
+            $response['results'] = [];
+            foreach ([
+                'customers' => ["SELECT cu.id, cu.name, cu.email AS detail FROM {$customerSource} WHERE cu.name LIKE ? OR cu.email LIKE ? OR cu.phone LIKE ? OR cu.public_id LIKE ?", [$like, $like, $like, $like]],
+                'riders' => ['SELECT Rider_Id AS id, Rider_Name AS name, Rider_Email AS detail FROM rider WHERE Rider_Id LIKE ? OR Rider_Name LIKE ? OR Rider_Email LIKE ? OR Rider_Phone LIKE ?', [$like, $like, $like, $like]],
+                'restaurants' => ['SELECT Restaurant_Id AS id, Restaurant_Name AS name, Restaurant_Email AS detail FROM restaurant WHERE Restaurant_Id LIKE ? OR Restaurant_Name LIKE ? OR Restaurant_Email LIKE ?', [$like, $like, $like]],
+                'foods' => ['SELECT CAST(f.id AS CHAR) AS id, f.name, u.restaurant_name AS detail FROM foods f LEFT JOIN users u ON u.id = f.restaurant_id WHERE f.name LIKE ? OR u.restaurant_name LIKE ?', [$like, $like]],
+                'orders' => ['SELECT o.code AS id, o.customer_name AS name, ru.restaurant_name AS detail FROM orders o LEFT JOIN users ru ON ru.id = o.restaurant_id WHERE o.code LIKE ? OR o.customer_name LIKE ? OR ru.restaurant_name LIKE ?', [$like, $like, $like]],
+            ] as $key => [$sql, $values]) {
+                $stmt = $pdo->prepare($sql . ' LIMIT 5');
+                $stmt->execute($values);
+                $response['results'][$key] = $stmt->fetchAll();
+            }
+        }
+    } elseif ($section === 'settings') {
+        // Settings displays admin account info and schema limits using the shared overview response
+    } else {
+        fail('Unknown admin dashboard section', 404);
+    }
+
+    json_response($response);
 }
 
 if ($method === 'PATCH' || $method === 'PUT') {
@@ -40,6 +400,14 @@ if ($method === 'PATCH' || $method === 'PUT') {
     $id = clean($data['id'] ?? '', 50);
     $status = clean($data['status'] ?? '', 20);
 
+    if ($type === 'food') {
+        $foodId = filter_var($id, FILTER_VALIDATE_INT);
+        if (!$foodId || !array_key_exists('available', $data) || !is_bool($data['available'])) fail('A valid food id and availability value are required');
+        $stmt = $pdo->prepare('UPDATE foods SET available = ? WHERE id = ?');
+        $stmt->execute([$data['available'] ? 1 : 0, $foodId]);
+        if ($stmt->rowCount() === 0) { $exists = $pdo->prepare('SELECT 1 FROM foods WHERE id = ?'); $exists->execute([$foodId]); if (!$exists->fetchColumn()) fail('Food record not found', 404); }
+        json_response(['type' => 'food', 'id' => (string) $foodId, 'available' => $data['available']]);
+    }
     if (!in_array($type, ['restaurant', 'rider'], true) || $id === '') {
         fail('A valid request type and id are required');
     }

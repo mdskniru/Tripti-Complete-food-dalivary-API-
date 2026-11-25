@@ -6,7 +6,7 @@ require __DIR__ . '/payment_helpers.php';
 
 require_user(['admin']);
 $pdo = db();
-$demoLedgerAvailable = demo_payment_table_available($pdo);
+$demoLedgerAvailable = false;
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 function admin_page(PDO $pdo, string $countSql, string $rowsSql, array $params, int $page, int $limit): array
@@ -33,18 +33,47 @@ function admin_page(PDO $pdo, string $countSql, string $rowsSql, array $params, 
 
 function admin_counts(PDO $pdo): array
 {
-    $counts = [];
-    foreach (['rider', 'restaurant', 'foods', 'orders'] as $table) {
-        $counts[$table] = (int) $pdo->query("SELECT COUNT(*) FROM {$table}")->fetchColumn();
-    }
+    $riderCounts = $pdo->query(
+        "SELECT COUNT(*) AS total,
+                COALESCE(SUM(status = 'approved'), 0) AS approved,
+                COALESCE(SUM(status = 'rejected'), 0) AS rejected,
+                COALESCE(SUM(status = 'pending'), 0) AS pending
+         FROM rider"
+    )->fetch() ?: [];
+    $restaurantCounts = $pdo->query(
+        "SELECT COUNT(*) AS total,
+                COALESCE(SUM(status = 'approved'), 0) AS approved,
+                COALESCE(SUM(status = 'rejected'), 0) AS rejected,
+                COALESCE(SUM(status = 'pending'), 0) AS pending
+         FROM restaurant"
+    )->fetch() ?: [];
+    $foodCounts = $pdo->query(
+        'SELECT COUNT(*) AS total, COALESCE(SUM(available = 1), 0) AS available FROM foods'
+    )->fetch() ?: [];
 
     $customerCount = (int) $pdo->query("SELECT (SELECT COUNT(*) FROM users WHERE role = 'customer') + (SELECT COUNT(*) FROM customer c LEFT JOIN users u ON u.email = c.Customer_Email AND u.role = 'customer' WHERE u.id IS NULL)")->fetchColumn();
-    $orderingCustomerCount = (int) $pdo->query("SELECT COUNT(DISTINCT customer_id) FROM orders")->fetchColumn();
-    $orders = $pdo->query("SELECT status, COUNT(*) AS count FROM orders GROUP BY status")->fetchAll();
-    $orderStatuses = [];
-    foreach ($orders as $row) {
-        $orderStatuses[$row['status']] = (int) $row['count'];
-    }
+    $orderCounts = $pdo->query(
+        "SELECT COUNT(*) AS total,
+                COUNT(DISTINCT customer_id) AS ordering_customers,
+                COALESCE(SUM(rider_id IS NOT NULL), 0) AS total_deliveries,
+                COALESCE(SUM(status = 'Delivered'), 0) AS delivered,
+                COALESCE(SUM(status = 'Placed'), 0) AS placed,
+                COALESCE(SUM(status = 'Accepted'), 0) AS accepted,
+                COALESCE(SUM(status = 'Ready for Pickup'), 0) AS ready_for_pickup,
+                COALESCE(SUM(status = 'Picked Up'), 0) AS picked_up,
+                COALESCE(SUM(status = 'On the Way'), 0) AS on_the_way,
+                COALESCE(SUM(status = 'Rejected'), 0) AS rejected
+         FROM orders"
+    )->fetch() ?: [];
+    $orderStatuses = [
+        'Delivered' => (int) ($orderCounts['delivered'] ?? 0),
+        'Placed' => (int) ($orderCounts['placed'] ?? 0),
+        'Accepted' => (int) ($orderCounts['accepted'] ?? 0),
+        'Ready for Pickup' => (int) ($orderCounts['ready_for_pickup'] ?? 0),
+        'Picked Up' => (int) ($orderCounts['picked_up'] ?? 0),
+        'On the Way' => (int) ($orderCounts['on_the_way'] ?? 0),
+        'Rejected' => (int) ($orderCounts['rejected'] ?? 0),
+    ];
 
     $weekly = $pdo->query(
         "SELECT DATE(created_at) AS day, COUNT(*) AS orders
@@ -60,21 +89,21 @@ function admin_counts(PDO $pdo): array
 
     return [
         'totalCustomers' => $customerCount,
-        'orderingCustomers' => $orderingCustomerCount,
+        'orderingCustomers' => (int) ($orderCounts['ordering_customers'] ?? 0),
         'activeCustomers' => null,
-        'totalRiders' => $counts['rider'],
-        'approvedRiders' => (int) $pdo->query("SELECT COUNT(*) FROM rider WHERE status = 'approved'")->fetchColumn(),
-        'rejectedRiders' => (int) $pdo->query("SELECT COUNT(*) FROM rider WHERE status = 'rejected'")->fetchColumn(),
-        'pendingRiders' => (int) $pdo->query("SELECT COUNT(*) FROM rider WHERE status = 'pending'")->fetchColumn(),
-        'totalRestaurants' => $counts['restaurant'],
-        'approvedRestaurants' => (int) $pdo->query("SELECT COUNT(*) FROM restaurant WHERE status = 'approved'")->fetchColumn(),
-        'rejectedRestaurants' => (int) $pdo->query("SELECT COUNT(*) FROM restaurant WHERE status = 'rejected'")->fetchColumn(),
-        'pendingRestaurants' => (int) $pdo->query("SELECT COUNT(*) FROM restaurant WHERE status = 'pending'")->fetchColumn(),
-        'totalFoods' => $counts['foods'],
+        'totalRiders' => (int) ($riderCounts['total'] ?? 0),
+        'approvedRiders' => (int) ($riderCounts['approved'] ?? 0),
+        'rejectedRiders' => (int) ($riderCounts['rejected'] ?? 0),
+        'pendingRiders' => (int) ($riderCounts['pending'] ?? 0),
+        'totalRestaurants' => (int) ($restaurantCounts['total'] ?? 0),
+        'approvedRestaurants' => (int) ($restaurantCounts['approved'] ?? 0),
+        'rejectedRestaurants' => (int) ($restaurantCounts['rejected'] ?? 0),
+        'pendingRestaurants' => (int) ($restaurantCounts['pending'] ?? 0),
+        'totalFoods' => (int) ($foodCounts['total'] ?? 0),
         'approvedFoods' => null,
         'pendingFoods' => null,
-        'availableFoods' => (int) $pdo->query('SELECT COUNT(*) FROM foods WHERE available = 1')->fetchColumn(),
-        'totalOrders' => $counts['orders'],
+        'availableFoods' => (int) ($foodCounts['available'] ?? 0),
+        'totalOrders' => (int) ($orderCounts['total'] ?? 0),
         'deliveredOrders' => $orderStatuses['Delivered'] ?? 0,
         'placedOrders' => $orderStatuses['Placed'] ?? 0,
         'acceptedOrders' => $orderStatuses['Accepted'] ?? 0,
@@ -82,7 +111,7 @@ function admin_counts(PDO $pdo): array
         'pickedUpOrders' => $orderStatuses['Picked Up'] ?? 0,
         'onTheWayOrders' => $orderStatuses['On the Way'] ?? 0,
         'rejectedOrders' => $orderStatuses['Rejected'] ?? 0,
-        'totalDeliveries' => (int) $pdo->query("SELECT COUNT(*) FROM orders WHERE rider_id IS NOT NULL")->fetchColumn(),
+        'totalDeliveries' => (int) ($orderCounts['total_deliveries'] ?? 0),
         'activeDeliveries' => ($orderStatuses['Picked Up'] ?? 0) + ($orderStatuses['On the Way'] ?? 0),
         'completedDeliveries' => $orderStatuses['Delivered'] ?? 0,
         'pendingDeliveries' => ($orderStatuses['Ready for Pickup'] ?? 0) + ($orderStatuses['Picked Up'] ?? 0) + ($orderStatuses['On the Way'] ?? 0),
@@ -123,7 +152,11 @@ if ($method === 'GET') {
     $query = clean($_GET['q'] ?? '', 120);
     $status = clean($_GET['status'] ?? '', 30);
     $like = '%' . $query . '%';
-    $response = ['overview' => admin_counts($pdo)];
+    $needsOverview = $section === 'overview';
+    $response = $needsOverview ? ['overview' => admin_counts($pdo)] : [];
+    if (in_array($section, ['orders', 'deliveries', 'payments', 'reports'], true)) {
+        $demoLedgerAvailable = demo_payment_table_available($pdo);
+    }
     $customerSource = "(SELECT CAST(u.id AS CHAR) AS id, COALESCE(u.custom_id, CAST(u.id AS CHAR)) AS public_id, u.id AS user_id, u.name, u.email, u.phone, u.address, u.created_at FROM users u WHERE u.role = 'customer'
         UNION ALL
         SELECT CONCAT('legacy:', c.Customer_Id) AS id, c.Customer_Id AS public_id, NULL AS user_id, c.Customer_Name AS name, c.Customer_Email AS email, c.Customer_Phone AS phone, c.Customer_Address AS address, c.created_at FROM customer c LEFT JOIN users u ON u.email = c.Customer_Email AND u.role = 'customer' WHERE u.id IS NULL) cu";

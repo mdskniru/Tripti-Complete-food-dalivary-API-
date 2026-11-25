@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import logo from '../../image.jpg';
 import EmptyState from '../components/EmptyState';
@@ -23,6 +23,8 @@ const NAV = [
 ];
 
 const ORDER_STATUSES = ['Placed', 'Accepted', 'Ready for Pickup', 'Picked Up', 'On the Way', 'Delivered', 'Rejected'];
+const adminResponseCache = new Map();
+const ADMIN_CACHE_LIMIT = 60;
 const STATUS_STYLE = {
   pending: 'bg-amber-50 text-amber-700 ring-amber-200',
   approved: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
@@ -305,33 +307,66 @@ export default function AdminDashboard() {
   const [payment, setPayment] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [dataKey, setDataKey] = useState('');
+  const requestId = useRef(0);
+
+  const params = useMemo(() => {
+    const next = section === 'overview' || section === 'reports' || section === 'settings'
+      ? {}
+      : { page, limit: 10, q: query, status };
+    if (section === 'riders' && selectedRider) next.id = selectedRider;
+    if (section === 'customers' && selectedCustomer) next.id = selectedCustomer;
+    if (section === 'foods' && restaurantFilter) next.restaurant = restaurantFilter;
+    if (section === 'payments' && payment) next.payment = payment;
+    return next;
+  }, [section, page, query, status, selectedRider, selectedCustomer, restaurantFilter, payment]);
+  const cacheKey = JSON.stringify([currentUser?.id || currentUser?.email || 'admin', section, params]);
 
   const load = useCallback(async (quiet = false) => {
-    if (!quiet) { setLoading(true); setData(null); }
-    else setRefreshing(true);
+    const currentRequest = ++requestId.current;
+    const cached = adminResponseCache.get(cacheKey);
+    if (cached) {
+      setData(cached);
+      setDataKey(cacheKey);
+      setLoading(false);
+    } else if (!quiet) {
+      setLoading(true);
+      setDataKey('');
+    }
+    setRefreshing(Boolean(cached) || quiet);
     setError('');
     try {
-      const params = section === 'overview' || section === 'reports' || section === 'settings'
-        ? {}
-        : { page, limit: 10, q: query, status };
-      if (section === 'riders' && selectedRider) params.id = selectedRider;
-      if (section === 'customers' && selectedCustomer) params.id = selectedCustomer;
-      if (section === 'foods' && restaurantFilter) params.restaurant = restaurantFilter;
-      if (section === 'payments' && payment) params.payment = payment;
       const result = await api.adminDashboard(section, params);
-      if (!result?.overview || typeof result.overview.totalOrders !== 'number') {
+      if (!result || typeof result !== 'object' || Array.isArray(result)) {
         throw new Error('The admin API returned an incomplete dashboard response. Check the PHP backend and API configuration.');
       }
-      setData(result);
+      const overviewKey = JSON.stringify([currentUser?.id || currentUser?.email || 'admin', 'overview', {}]);
+      const overview = result.overview || adminResponseCache.get(overviewKey)?.overview || cached?.overview;
+      const updated = overview ? { ...result, overview } : result;
+      adminResponseCache.delete(cacheKey);
+      adminResponseCache.set(cacheKey, updated);
+      while (adminResponseCache.size > ADMIN_CACHE_LIMIT) {
+        adminResponseCache.delete(adminResponseCache.keys().next().value);
+      }
+      if (currentRequest === requestId.current) {
+        setData(updated);
+        setDataKey(cacheKey);
+      }
     } catch (err) {
-      setError(err.message || 'Could not load admin dashboard data.');
+      if (currentRequest === requestId.current && !cached) {
+        setError(err.message || 'Could not load admin dashboard data.');
+      }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (currentRequest === requestId.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  }, [section, page, query, status, selectedRider, selectedCustomer, restaurantFilter, payment]);
+  }, [cacheKey, currentUser?.id, currentUser?.email, section, params]);
 
   useEffect(() => { load(); }, [load]);
+
+  const visibleData = dataKey === cacheKey ? data : adminResponseCache.get(cacheKey) || null;
 
   const switchSection = (next) => {
     setSection(next);
@@ -354,7 +389,17 @@ export default function AdminDashboard() {
     try {
       await api.reviewRequest(type, id, nextStatus);
       toast(`${label[0].toUpperCase()}${label.slice(1)} ${nextStatus}`);
-      await load(true);
+      const identity = currentUser?.id || currentUser?.email || 'admin';
+      const overviewKey = JSON.stringify([identity, 'overview', {}]);
+      const refreshOverview = api.adminDashboard('overview').then((result) => {
+        if (!result?.overview) return;
+        for (const [key, cached] of adminResponseCache) {
+          if (JSON.parse(key)[0] === identity) adminResponseCache.set(key, { ...cached, overview: result.overview });
+        }
+        adminResponseCache.set(overviewKey, result);
+        setData((previous) => previous ? { ...previous, overview: result.overview } : previous);
+      }).catch(() => {});
+      await Promise.all([load(true), refreshOverview]);
     } catch (err) {
       toast(err.message || `Could not ${action} ${label}.`, 'error');
     } finally {
@@ -396,7 +441,7 @@ export default function AdminDashboard() {
   };
 
   const heading = NAV.find((item) => item.id === section)?.label || 'Dashboard';
-  if (loading && !data) return <PageLoader label="Loading admin data…"/>;
+  if (!visibleData && (loading || !error)) return <PageLoader label="Loading admin data…"/>;
 
   return <div className="min-h-screen bg-[#f4f6fb] text-[#111c35]">
     {sidebarOpen && <button className="fixed inset-0 z-30 bg-slate-950/50 lg:hidden" aria-label="Close navigation" onClick={() => setSidebarOpen(false)}/>}
@@ -404,7 +449,7 @@ export default function AdminDashboard() {
       <div className="flex h-[82px] items-center justify-between border-b border-white/10 px-5"><img src={logo} alt="Tripti Food Delivery" className="h-[62px] w-[145px] object-contain object-left"/><button className="rounded-lg p-2 text-white/80 hover:bg-white/10 lg:hidden" onClick={() => setSidebarOpen(false)} aria-label="Close menu"><Icon name="close"/></button></div>
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-5">{NAV.map((item) => {
         const active = item.id === section;
-        const count = item.id === 'riders' ? data?.overview?.pendingRiders : item.id === 'restaurants' ? data?.overview?.pendingRestaurants : undefined;
+        const count = item.id === 'riders' ? visibleData?.overview?.pendingRiders : item.id === 'restaurants' ? visibleData?.overview?.pendingRestaurants : undefined;
         return <button key={item.id} onClick={() => switchSection(item.id)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[13px] font-bold transition ${active ? 'bg-gradient-to-r from-orange-500 to-orange-600 text-white shadow-lg shadow-orange-950/20' : 'text-slate-300 hover:bg-white/8 hover:text-white'}`}><Icon name={item.icon} className="h-[18px] w-[18px] shrink-0"/><span className="flex-1">{item.label}</span>{count > 0 && <span className="min-w-5 rounded-full bg-red-500 px-1.5 py-0.5 text-center text-[10px] text-white">{count}</span>}</button>;
       })}</nav>
       <div className="mx-4 border-t border-white/15 py-3"><button onClick={signOut} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold text-slate-300 hover:bg-white/8 hover:text-white"><Icon name="logout"/>Log out</button></div>
@@ -417,7 +462,7 @@ export default function AdminDashboard() {
           <form className="relative flex max-w-[590px] flex-1 items-center" onSubmit={searchAll}><Icon name="search" className="absolute left-3.5 h-5 w-5 text-[#293d62]"/><input value={globalQuery} onChange={(event) => setGlobalQuery(event.target.value)} onFocus={() => globalResults && setGlobalResults(globalResults)} className="h-10 w-full rounded-full border border-slate-200 bg-[#fbfcff] pl-11 pr-4 text-sm outline-none transition placeholder:text-slate-400 focus:border-orange-300 focus:ring-4 focus:ring-orange-50" placeholder="Search riders, restaurants, foods, orders..."/><button className="sr-only">Search</button>
             {globalResults && <div className="absolute left-0 right-0 top-12 z-30 max-h-[70vh] overflow-auto rounded-2xl border border-slate-200 bg-white p-3 shadow-xl"><div className="mb-2 flex items-center justify-between px-1 text-xs font-bold text-slate-500"><span>{globalCount} matching records</span><button type="button" onClick={() => setGlobalResults(null)} aria-label="Close search"><Icon name="close" className="h-4 w-4"/></button></div>{globalCount === 0 ? <p className="p-3 text-sm text-slate-500">No matches found.</p> : Object.entries(globalResults).map(([key, matches]) => matches.length > 0 && <div key={key} className="mb-2"><p className="px-2 py-1 text-[10px] font-extrabold uppercase tracking-wide text-orange-600">{key}</p>{matches.map((item) => <button key={`${key}-${item.id}`} type="button" onClick={() => { switchSection(key); setQuery(item.name || item.id); if (key === 'customers') setSelectedCustomer(item.id); setGlobalResults(null); }} className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-slate-50"><span className="font-semibold text-[#111c35]">{item.name || item.id}</span><span className="truncate text-xs text-slate-400">{item.detail}</span></button>)}</div>)}</div>}
           </form>
-          <div className="relative ml-auto"><button onClick={() => setNotificationsOpen((open) => !open)} className="relative grid h-10 w-10 place-items-center rounded-full text-slate-500 hover:bg-slate-100" title="Approval notifications" aria-expanded={notificationsOpen}><Icon name="bell"/><span className="absolute right-1 top-1 grid min-h-4 min-w-4 place-items-center rounded-full bg-red-500 px-1 text-[9px] font-black text-white">{Number(data?.overview?.pendingRiders || 0) + Number(data?.overview?.pendingRestaurants || 0)}</span></button>{notificationsOpen && <div className="absolute right-0 top-12 z-40 w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-3 shadow-xl"><p className="px-2 py-1 text-xs font-extrabold uppercase tracking-wide text-slate-400">Pending approvals</p><button onClick={() => { switchSection('riders'); setStatus('pending'); setNotificationsOpen(false); }} className="flex w-full items-center justify-between rounded-xl px-3 py-3 text-left text-sm font-semibold hover:bg-slate-50"><span>Rider registrations</span><Status value={String(data?.overview?.pendingRiders || 0)}/></button><button onClick={() => { switchSection('restaurants'); setStatus('pending'); setNotificationsOpen(false); }} className="flex w-full items-center justify-between rounded-xl px-3 py-3 text-left text-sm font-semibold hover:bg-slate-50"><span>Restaurant registrations</span><Status value={String(data?.overview?.pendingRestaurants || 0)}/></button><p className="px-3 pb-2 pt-1 text-[11px] leading-5 text-slate-400">Food approval requests are unavailable because the database has no food approval status.</p></div>}</div>
+        <div className="relative ml-auto"><button onClick={() => setNotificationsOpen((open) => !open)} className="relative grid h-10 w-10 place-items-center rounded-full text-slate-500 hover:bg-slate-100" title="Approval notifications" aria-expanded={notificationsOpen}><Icon name="bell"/><span className="absolute right-1 top-1 grid min-h-4 min-w-4 place-items-center rounded-full bg-red-500 px-1 text-[9px] font-black text-white">{Number(visibleData?.overview?.pendingRiders || 0) + Number(visibleData?.overview?.pendingRestaurants || 0)}</span></button>{notificationsOpen && <div className="absolute right-0 top-12 z-40 w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-3 shadow-xl"><p className="px-2 py-1 text-xs font-extrabold uppercase tracking-wide text-slate-400">Pending approvals</p><button onClick={() => { switchSection('riders'); setStatus('pending'); setNotificationsOpen(false); }} className="flex w-full items-center justify-between rounded-xl px-3 py-3 text-left text-sm font-semibold hover:bg-slate-50"><span>Rider registrations</span><Status value={String(visibleData?.overview?.pendingRiders || 0)}/></button><button onClick={() => { switchSection('restaurants'); setStatus('pending'); setNotificationsOpen(false); }} className="flex w-full items-center justify-between rounded-xl px-3 py-3 text-left text-sm font-semibold hover:bg-slate-50"><span>Restaurant registrations</span><Status value={String(visibleData?.overview?.pendingRestaurants || 0)}/></button><p className="px-3 pb-2 pt-1 text-[11px] leading-5 text-slate-400">Food approval requests are unavailable because the database has no food approval status.</p></div>}</div>
           <button onClick={() => load(true)} disabled={refreshing} className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100 disabled:animate-spin" title="Refresh dashboard"><svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9a7 7 0 0 1 12-2L20 12M4 12l2.5 5a7 7 0 0 0 12-2"/></svg></button>
           <div className="hidden items-center gap-2.5 sm:flex"><div className="grid h-10 w-10 place-items-center rounded-full bg-orange-500 text-lg font-black text-white">{(currentUser?.name || 'A').slice(0, 1).toUpperCase()}</div><div className="max-w-36"><p className="truncate text-sm font-extrabold">{currentUser?.name || 'Admin'}</p><p className="text-[11px] font-semibold text-slate-400">Administrator</p></div></div>
         </div>
@@ -427,8 +472,8 @@ export default function AdminDashboard() {
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-orange-100 text-orange-600"><Icon name={NAV.find((item) => item.id === section)?.icon || 'grid'} className="h-6 w-6"/></span><div><h1 className="text-xl font-black tracking-tight sm:text-2xl">{section === 'overview' ? 'Admin Dashboard' : heading}</h1><p className="mt-0.5 text-xs text-slate-500 sm:text-sm">{section === 'overview' ? 'Manage riders, restaurants, foods and orders from here.' : `Review and search real ${heading.toLowerCase()} records.`}</p></div></div></div><div className="flex items-center gap-2 rounded-full bg-orange-50 px-3.5 py-2 text-xs font-bold text-orange-800"><Icon name="calendar" className="h-4 w-4"/><span>{new Date().toLocaleDateString('en-BD', { dateStyle: 'medium' })}</span></div></div>
 
         {error && <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800"><span>{error}</span><button onClick={() => load()} className="underline">Retry</button></div>}
-        {loading && data && <div className="mb-4 rounded-lg bg-orange-50 px-4 py-2 text-xs font-semibold text-orange-800">Refreshing live data…</div>}
-        {!data && error ? <div className="rounded-2xl border border-red-200 bg-white p-8 text-center"><p className="font-bold text-red-800">Admin data could not be loaded.</p><p className="mt-2 text-sm text-slate-600">{error}</p><button className="btn-primary mt-4" onClick={() => load()}>Retry</button></div> : section === 'overview' ? <Overview data={data} onSection={switchSection} onReview={review} busy={busy}/> : <RecordSection section={section} data={data} page={page} setPage={setPage} status={status} setStatus={setStatus} query={query} setQuery={setQuery} payment={payment} setPayment={setPayment} restaurantFilter={restaurantFilter} setRestaurantFilter={setRestaurantFilter} busy={busy} onReview={review} onAvailability={toggleFoodAvailability} selectedRider={selectedRider} setSelectedRider={setSelectedRider} selectedCustomer={selectedCustomer} setSelectedCustomer={setSelectedCustomer} currentUser={currentUser}/>}
+        {loading && visibleData && <div className="mb-4 rounded-lg bg-orange-50 px-4 py-2 text-xs font-semibold text-orange-800">Refreshing live data…</div>}
+        {!visibleData && error ? <div className="rounded-2xl border border-red-200 bg-white p-8 text-center"><p className="font-bold text-red-800">Admin data could not be loaded.</p><p className="mt-2 text-sm text-slate-600">{error}</p><button className="btn-primary mt-4" onClick={() => load()}>Retry</button></div> : section === 'overview' ? <Overview data={visibleData} onSection={switchSection} onReview={review} busy={busy}/> : <RecordSection section={section} data={visibleData} page={page} setPage={setPage} status={status} setStatus={setStatus} query={query} setQuery={setQuery} payment={payment} setPayment={setPayment} restaurantFilter={restaurantFilter} setRestaurantFilter={setRestaurantFilter} busy={busy} onReview={review} onAvailability={toggleFoodAvailability} selectedRider={selectedRider} setSelectedRider={setSelectedRider} selectedCustomer={selectedCustomer} setSelectedCustomer={setSelectedCustomer} currentUser={currentUser}/>}
       </main>
     </div>
   </div>;

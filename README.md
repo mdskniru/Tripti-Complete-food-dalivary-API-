@@ -1,228 +1,119 @@
-# Tripti — Food Delivery App
+# TRIPTI – Local Food Delivery App
 
-A complete three-role food delivery application built with **React + Vite + Tailwind CSS** and a
-real **PHP 8 + MySQL** backend designed to run under **XAMPP**.
-
-Customers can browse and order food with Cash on Delivery, restaurants manage their menu and orders,
-and riders pick up and deliver orders — all backed by a MySQL database instead of browser storage.
+TRIPTI is a React + Vite + Tailwind CSS frontend with a PHP 8 and MySQL/MariaDB API. Run the PHP API and database locally with XAMPP; the frontend runs with Vite.
 
 ## Features
 
-New restaurant and rider registrations need admin approval before they can manage menus or deliveries.
+- Customers browse restaurants, search/filter dishes, sign up, log in, check out with Cash on Delivery, and track orders.
+- Restaurant owners manage their menu, opening status, and incoming orders.
+- Riders claim ready orders, update delivery status, and view delivery history.
+- Admins review partner registrations and manage customers, restaurants, riders, foods, orders, and reports.
+- Role-based authorization and bearer-token sessions are enforced by the PHP API.
+- Google sign-in remains available through the existing Firebase Authentication integration.
 
-### Customer
+## Requirements
 
-- Browse restaurants and dishes without logging in
-- Search by dish / restaurant and filter by category
-- Closed restaurants and unavailable dishes cannot be added to the cart
-- Persistent cart (localStorage) with quantity controls and a one-restaurant limit
-- Customer signup / login
-- Checkout with name, phone, address and an optional note
-- Cash on Delivery only
-- Order confirmation with order code
-- “My Orders” page with a six-step status tracker
+- XAMPP with Apache, MySQL/MariaDB, PHP PDO MySQL enabled
+- Node.js and npm
 
-### Restaurant owner
-
-- Separate restaurant signup/login
-- Dashboard with an open/closed switch that instantly affects the public menu
-- Add food with a device-uploaded photo (JPG/PNG/WEBP, max 2 MB, stored as base64 in MySQL)
-- Edit / delete menu items and toggle availability
-- Incoming orders with customer details, items and COD total
-- Accept, reject, and mark orders ready for pickup
-
-### Rider
-
-- Separate rider signup/login with vehicle type
-- See orders that restaurants marked “Ready for Pickup”
-- Pick up an order (atomically assigned to that rider, removed for others)
-- Update status: Picked Up → On the Way → Delivered
-- View delivery history
-
-### Admin
-
-- Review pending restaurant and rider registrations
-- Approve or reject partner applications
-- Admin accounts and password hashes are stored in the dedicated `admins` table
-
-### Order statuses
-
-`Placed → Accepted → Ready for Pickup → Picked Up → On the Way → Delivered`
-(or `Rejected` by the restaurant)
-
-## Tech stack
-
-| Layer    | Tools                                                          |
-| -------- | -------------------------------------------------------------- |
-| Frontend | React 18, Vite 5, React Router 6, Tailwind CSS 3, Context API  |
-| Backend  | PHP 8 (PDO), MySQL / MariaDB via XAMPP                         |
-| Auth     | Bearer tokens stored hashed in `api_tokens`, `password_hash()` |
-| Data     | MySQL database `tripti`                                        |
-
-## Project structure
-
-```
-.
-├── backend/                 # PHP API — copy this into C:\xampp\htdocs\tripti-api
-│   ├── auth/                # signup, login, me, logout
-│   ├── config.php           # DB connection, CORS, auth helpers
-│   ├── setup.php            # creates the database, tables and demo data
-│   ├── database.sql         # reference schema (drops the database — local use only)
-│   ├── deploy_schema.sql    # non-destructive schema for hosted MySQL
-│   ├── catalog.php          # public restaurants + foods
-│   ├── foods.php            # restaurant menu CRUD
-│   ├── restaurant.php       # open/closed toggle
-│   └── orders.php           # place / list / update orders
-├── src/
-│   ├── components/          # Navbar, FoodCard, guards, shared UI
-│   ├── context/             # Auth, Foods, Cart, Orders, Toast
-│   ├── pages/               # all route pages
-│   └── utils/               # api client, validation, formatting
-├── index.html
-├── package.json
-├── tailwind.config.js
-└── vite.config.js
-```
-
-## Setup with XAMPP
+## Local setup
 
 ### 1. Start XAMPP
 
-Open the XAMPP Control Panel and start **Apache** and **MySQL**.
+Start **Apache** and **MySQL** from the XAMPP Control Panel. The API uses `localhost:3306`, database `tripti`, and username `root` by default. The XAMPP phpMyAdmin configuration on the development machine currently uses an empty root password. If the local root account has a password, set `DB_PASS` in the PHP/Apache environment used by XAMPP.
 
-### 2. Put the API in `htdocs`
+### 2. Expose the PHP API to Apache
 
-Copy the `backend` folder to:
+Open PowerShell and create a junction so Apache serves this repository's `backend` folder at the expected local URL:
 
-```
-C:\xampp\htdocs\tripti-api
-```
-
-The folder name only matters for local API development. The frontend calls the Render API by
-default; set `VITE_API_URL` to `http://localhost/tripti-api` to use this local copy. You can also
-use a junction instead of copying:
-
-```bat
-mklink /J "C:\xampp\htdocs\tripti-api" "C:\path\to\this\project\backend"
+```powershell
+$repoRoot = (Get-Location).Path
+New-Item -ItemType Junction -Path C:\xampp\htdocs\tripti-api -Target (Join-Path $repoRoot 'backend')
 ```
 
-### 3. Create the database
+If `C:\xampp\htdocs\tripti-api` already exists, inspect it before replacing it. The API URL is `http://localhost/tripti-api/` and its read-only health endpoint is `http://localhost/tripti-api/health.php`.
 
-Open this URL once in your browser:
+### 3. Preserve and inspect the existing database
 
-```
-http://localhost/tripti-api/setup.php
-```
+Open phpMyAdmin at `http://localhost/phpmyadmin` and inspect the existing `tripti` database, tables, and relationships before any schema operation. The application does not automatically import SQL or initialize the database.
 
-You should see JSON like `{"ok":true,"message":"Tripti database is ready."}`.
-This creates the `tripti` database, all tables and the demo accounts/dishes. It is safe to run again —
-it only seeds when the `users` table is empty.
+For this local workspace, the `tripti` database has already been initialized and verified. It contains the 13 application tables, four restaurants, twelve foods, demo customer/restaurant/rider accounts, one sample order, and an admin account. The menu API and database health check are responding successfully.
 
-If MySQL uses a password, set `DB_USER` / `DB_PASS` (or `MYSQLUSER` / `MYSQLPASSWORD`) in the
-environment, or edit the defaults in `backend/config.php`.
+Do **not** import `backend/database.sql` into an existing database: that legacy reference file starts with `DROP DATABASE`. Do not run `backend/setup.php` against the existing database without reviewing its table upgrades and initialization behavior; it can create tables and add demo records when the users table is empty. `backend/deploy_schema.sql` and the migration SQL files are retained as schema references for deliberate local setup only. No schema migration is run by these instructions.
 
-### 4. Run the frontend
+If there is no existing `tripti` database and you deliberately want to initialize a new local development database, inspect `backend/setup.php` and open `http://localhost/tripti-api/setup.php` once. It creates the database/tables and adds demo records when the users table is empty. Do not run it on an existing database without first reviewing its schema-upgrade and account-sync behavior. Keep a backup before applying schema changes to data you care about.
 
-```bash
+The newly initialized local demo accounts use password `123456`: customer `demo@tripti.com`, restaurant `owner@tripti.com`, rider `rider@tripti.com`, and admin `admin@tripti.com`.
+
+### 4. Install and run the frontend
+
+From the repository root:
+
+```powershell
 npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`.
+Open `http://localhost:5173`. The API client defaults to `http://localhost/tripti-api`. To override it for another local path, copy `.env.example` to `.env.local` and set `VITE_API_URL`; restart Vite after changing environment values.
 
-The API URL defaults to the Render backend. To override it (for example to use the local XAMPP
-API), create `.env`:
+### 5. Optional local environment settings
 
-```
-VITE_API_URL=http://localhost/tripti-api
-```
+The PHP API is fixed to local `localhost:3306`, database `tripti`, and user `root`. It reads the optional `DB_PASS` environment variable if this local XAMPP installation uses a root password; the current phpMyAdmin configuration has no root password set.
 
-Manual email/password signup sends a 6-digit code that expires after five minutes. Configure these
-environment variables for PHP/Apache to enable delivery, then run `backend/setup.php` to create the
-verification table:
+The email signup flow uses the existing EmailJS integration to deliver OTP codes, so that optional email delivery requires its configured EmailJS credentials and internet access. Google sign-in continues to use the existing Firebase project. Password-based local login, the API, and database do not use a hosted backend or cloud database.
+
+## Project structure
 
 ```text
-EMAILJS_SERVICE_ID=service_bih7g63
-EMAILJS_TEMPLATE_ID=kd6k6b2
-EMAILJS_PUBLIC_KEY=bWKwPmxws3pSmkNhE
+backend/                 PHP API and local database configuration
+  auth/                  signup, login, Google login, sessions
+  config.php             local MySQL connection, CORS, auth helpers
+  health.php             read-only PHP/database health check
+  setup.php              opt-in schema/demo initialization; review before use
+  database.sql           legacy schema file; destructive to an existing DB
+  deploy_schema.sql      retained schema reference; review before use
+  migrations/            opt-in schema migrations
+src/
+  components/            shared UI components
+  context/               auth, foods, cart, orders, and notifications
+  pages/                 customer, restaurant, rider, and admin screens
+  utils/api.js           centralized frontend API client
 ```
-
-Configure the EmailJS template to send to `{{to_email}}` and include `{{otp_code}}` (or `{{passcode}}`)
-and `{{expires_in_minutes}}` in the message. Google sign-in does not use this OTP flow.
-
-Setup adds approval fields to an existing database and keeps existing restaurant and rider accounts approved.
-The first setup also creates `admin@tripti.com` with password `123456` if there is no admin account.
-Set `TRIPTI_ADMIN_EMAIL` and `TRIPTI_ADMIN_PASSWORD` in the PHP environment before setup to use custom
-initial admin credentials. Admins sign in at `/admin/login`.
-
-## Production deployment
-
-| Piece    | Host    | Required configuration |
-| -------- | ------- | ---------------------- |
-| Frontend | Vercel  | Set `VITE_API_URL=https://tripti-complete-food-dalivary-api.onrender.com`, then redeploy — Vite bakes `VITE_*` values at build time. |
-| Backend  | Render  | Use the repository root Dockerfile with Docker runtime and no separate build/start command. Set `MYSQL_URL` (Railway public URL) or `MYSQLHOST`, `MYSQLPORT`, `MYSQLUSER`, `MYSQLPASSWORD`, `MYSQLDATABASE`. Render injects `PORT`; Apache binds `0.0.0.0:$PORT`. TLS turns on automatically for `*.rlwy.net`. |
-| Database | Railway | Keep the existing Railway database and its credentials. Do not import `backend/database.sql` into a database with data; it drops the database. `backend/deploy_schema.sql` only creates missing tables, but schema changes should be reviewed and applied deliberately. Do not use `setup.php` as a health check; it can alter schema and seed records. |
-
-The production CORS origin is `https://food-dalivaty-website-by-skniru.com` (from the repository's
-`CNAME`). Set Render's `CORS_ALLOWED_ORIGINS` to that exact origin, plus any other exact Vercel
-production hostname you use. The default also includes localhost development origins and the older
-Vercel hostname. Origins are exact and comma-separated; wildcard origins are not supported.
-
-Use `https://tripti-complete-food-dalivary-api.onrender.com/health.php` for a read-only backend and
-database check. It returns `backend: "ok"` when PHP is serving and `database: "ok"` or
-`database: "unavailable"` after a `SELECT 1` check. It never initializes or writes to the database.
-The backend root `/` returns API information JSON; it does not perform a database check.
-
-For Google sign-in, add the Vercel domain under **Authentication → Settings → Authorized domains**
-in the Firebase console.
 
 ## Routes
 
-| Route                                     | Purpose                             |
-| ----------------------------------------- | ----------------------------------- |
-| `/`                                       | Home + menu (public)                |
-| `/login`, `/signup`                       | Customer auth                       |
-| `/cart`                                   | Cart                                |
-| `/checkout`                               | Checkout (customer only)            |
-| `/order-success/:code`                    | Confirmation                        |
-| `/my-orders`                              | Customer order history + tracking   |
-| `/restaurant/login`, `/restaurant/signup` | Restaurant auth                     |
-| `/restaurant/dashboard`                   | Restaurant orders + menu            |
-| `/rider/login`, `/rider/signup`           | Rider auth                          |
-| `/rider/dashboard`                        | Pickups, active deliveries, history |
+| Route | Purpose |
+| --- | --- |
+| `/` | Home and public menu |
+| `/login`, `/signup` | Customer authentication |
+| `/cart`, `/checkout` | Cart and customer checkout |
+| `/order-success/:code`, `/my-orders` | Order confirmation and tracking |
+| `/restaurant/login`, `/restaurant/signup` | Restaurant authentication |
+| `/restaurant/dashboard` | Restaurant menu and order management |
+| `/rider/login`, `/rider/signup` | Rider authentication |
+| `/rider/dashboard` | Rider pickups, active deliveries, and history |
+| `/admin/login`, `/admin/dashboard` | Admin authentication and management |
 
 ## API overview
 
-All responses are JSON. Protected endpoints need `Authorization: Bearer <token>`.
+The frontend uses one API client in `src/utils/api.js`; it sends requests to `VITE_API_URL` or the default `http://localhost/tripti-api`.
 
-| Method | Endpoint           | Access             | Purpose                                   |
-| ------ | ------------------ | ------------------ | ----------------------------------------- |
-| POST   | `/auth/signup.php` | Public             | Create customer / restaurant / rider      |
-| POST   | `/auth/login.php`  | Public             | Sign in and receive a token               |
-| GET    | `/auth/me.php`     | Any signed-in user | Current user                              |
-| POST   | `/auth/logout.php` | Any signed-in user | Revoke token                              |
-| GET    | `/catalog.php`     | Public             | Restaurants and foods                     |
-| POST   | `/foods.php`       | Restaurant         | Add food                                  |
-| PATCH  | `/foods.php`       | Restaurant         | Edit / toggle availability                |
-| DELETE | `/foods.php?id=`   | Restaurant         | Delete food                               |
-| PATCH  | `/restaurant.php`  | Restaurant         | Set open/closed                           |
-| GET    | `/orders.php`      | Signed-in          | Role-filtered orders                      |
-| POST   | `/orders.php`      | Customer           | Place an order (server calculates totals) |
-| PATCH  | `/orders.php`      | Restaurant / rider | Transition order status                   |
+| Endpoint | Purpose |
+| --- | --- |
+| `/health.php` | Read-only API and database connection status |
+| `/auth/signup.php`, `/auth/login.php` | Password signup and login |
+| `/auth/google-login.php` | Existing Firebase Google sign-in handoff |
+| `/auth/me.php`, `/auth/logout.php` | Session lookup and logout |
+| `/catalog.php` | Public restaurants and foods |
+| `/foods.php`, `/restaurant.php` | Restaurant menu and open/closed status |
+| `/orders.php` | Place, list, and update orders |
+| `/admin.php` | Admin dashboards and management actions |
 
-Server-side rules enforced by the API:
-
-- Prices, delivery fee (BDT 50) and totals are computed from the database, never trusted from the client.
-- Orders cannot mix restaurants, and cannot be placed from a closed restaurant or with unavailable dishes.
-- A rider can only pick up an unassigned `Ready for Pickup` order; the claim is atomic.
-- Restaurants can only transition their own orders; riders can only change delivery status on orders assigned to them.
+Protected APIs require `Authorization: Bearer <token>`. The backend performs role checks and computes order prices from the database.
 
 ## Notes
 
-- Images added via the restaurant dashboard are read with `FileReader`, validated (JPG/PNG/WEBP, 2 MB)
-  and stored as base64 in MySQL (`LONGTEXT`).
-- The cart lives in `localStorage`; users, foods, orders and sessions live in MySQL.
-- For a production build run `npm run build`. Because the app uses `BrowserRouter`, configure Apache
-  (or another host) to fall back to `index.html` for client-side routes.
-- This is a college-project implementation: tokens use a simple 30-day expiry, and there is no email
-  verification, password reset or online payment.
+- Customer carts use `localStorage`; users, foods, orders, and sessions use MySQL.
+- Restaurant-uploaded images are stored in MySQL as base64 data. Existing image URLs and assets are preserved.
+- EmailJS and Firebase are retained because the current OTP email and Google sign-in flows use them. They are not database or hosting dependencies.
+- Do not import the destructive `backend/database.sql` into a database containing data.

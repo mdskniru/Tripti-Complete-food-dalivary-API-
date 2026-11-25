@@ -9,7 +9,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
 
 header('Cache-Control: no-store');
 json_response([
-    'name' => 'TRIPTI Food Delivery API',
+    'name' => 'TRIPTI Local Food Delivery API',
     'status' => 'available',
     'health' => '/health.php',
     'endpoints' => [

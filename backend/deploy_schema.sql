@@ -1,14 +1,11 @@
--- Tripti schema for a fresh Railway MySQL database.
+-- Tripti schema reference for a deliberately initialized local MySQL database.
 --
 -- This file only creates missing tables (CREATE TABLE IF NOT EXISTS) and
 -- never drops data. It does not create or switch databases, so run it
--- against the database named in MYSQLDATABASE (Railway: "railway").
+-- against the local database named "tripti".
 --
--- Recommended: after this import, open
---   https://tripti-complete-food-dalivary-api.onrender.com/setup.php
--- once. setup.php applies column upgrades, seeds demo data only when the
--- users table is empty, and creates the admin account. It is safe to
--- re-run. This SQL file is an alternative for tools that cannot call the API.
+-- Review the existing database before running this file. It only creates
+-- missing tables; it does not upgrade existing tables or create demo records.
 
 SET NAMES utf8mb4;
 

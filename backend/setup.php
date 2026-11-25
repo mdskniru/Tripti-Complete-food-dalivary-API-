@@ -16,7 +16,7 @@ try {
         $pdo = db();
     } catch (Throwable $e) {
         error_log('[Tripti setup] Database initialization failed: ' . $dbErr->getMessage() . ' | ' . $e->getMessage());
-        fail('Database connection failed. Check the MYSQL_* settings and backend logs.', 503);
+        fail('Database connection failed. Check the local XAMPP MySQL settings and backend logs.', 503);
     }
 }
 

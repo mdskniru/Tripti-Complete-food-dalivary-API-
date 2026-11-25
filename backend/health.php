@@ -18,6 +18,6 @@ try {
         'ok' => false,
         'backend' => 'ok',
         'database' => 'unavailable',
-        'error' => 'Database connection failed. Check MYSQL_* settings and backend logs.',
+        'error' => 'Database connection failed. Check local DB_* settings and backend logs.',
     ], 503);
 }

@@ -1,4 +1,4 @@
-const BASE_URL = (import.meta.env.VITE_API_URL || 'https://tripti-complete-food-dalivary-api.onrender.com').replace(/\/$/, '');
+const BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost/tripti-api').replace(/\/$/, '');
 const TOKEN_KEY = 'tripti_token';
 
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
@@ -24,7 +24,7 @@ async function request(path, { method = 'GET', body, auth = true } = {}) {
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw new Error(`Could not connect to the API at ${BASE_URL}. Check your internet connection and that the backend is running.`);
+    throw new Error(`Could not connect to the API at ${BASE_URL}. Check that XAMPP Apache and the PHP backend are running.`);
   }
 
   if (response.status === 401) setToken(null);
@@ -52,7 +52,7 @@ export const api = {
   catalog: async () => {
     const data = await request('/catalog.php', { auth: false });
     if (!Array.isArray(data.foods) || !Array.isArray(data.restaurants)) {
-      throw new Error('The API returned an invalid menu response. Check the backend deployment and logs.');
+      throw new Error('The API returned an invalid menu response. Check the local PHP backend and Apache logs.');
     }
     return data;
   },

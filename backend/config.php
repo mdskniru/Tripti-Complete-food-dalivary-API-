@@ -10,98 +10,27 @@ function get_env_var(string $key, ?string $default = null): ?string
     return ($val !== null && $val !== '') ? (string) $val : $default;
 }
 
-// Parses a MySQL connection URL such as Railway's MYSQL_URL:
-// mysql://user:password@junction.proxy.rlwy.net:12345/railway?ssl-mode=REQUIRED
-function parse_mysql_url(string $url): array
-{
-    $url = trim($url);
-    if ($url === '') {
-        return [];
-    }
-    if (!str_contains($url, '://')) {
-        $url = 'mysql://' . $url;
-    }
-
-    $parts = parse_url($url);
-    if (!is_array($parts) || empty($parts['host'])) {
-        return [];
-    }
-
-    $query = [];
-    if (!empty($parts['query'])) {
-        parse_str((string) $parts['query'], $query);
-    }
-
-    return [
-        'host' => (string) $parts['host'],
-        'port' => isset($parts['port']) ? (int) $parts['port'] : null,
-        'user' => isset($parts['user']) ? rawurldecode((string) $parts['user']) : '',
-        'pass' => isset($parts['pass']) ? rawurldecode((string) $parts['pass']) : '',
-        'has_pass' => array_key_exists('pass', $parts),
-        'database' => isset($parts['path']) ? ltrim(rawurldecode((string) $parts['path']), '/') : '',
-        'ssl_mode' => strtoupper((string) ($query['ssl-mode'] ?? $query['sslmode'] ?? $query['ssl_mode'] ?? '')),
-    ];
-}
-
-// Connection settings: Railway MYSQL_URL / MYSQL* first, then legacy DB_*, then local defaults.
-$mysqlUrl = parse_mysql_url((string) get_env_var('MYSQL_URL', ''));
-
-define('DB_HOST', $mysqlUrl['host'] ?? (string) get_env_var('MYSQLHOST', get_env_var('DB_HOST', '127.0.0.1')));
-$defaultPort = str_contains(strtolower(DB_HOST), 'tidbcloud.com') ? '4000' : '3306';
-define('DB_PORT', (int) ($mysqlUrl['port'] ?? get_env_var('MYSQLPORT', get_env_var('DB_PORT', $defaultPort))));
-define('DB_NAME', ($mysqlUrl['database'] ?? '') !== '' ? $mysqlUrl['database'] : (string) get_env_var('MYSQLDATABASE', get_env_var('DB_NAME', 'tripti')));
-define('DB_USER', ($mysqlUrl['user'] ?? '') !== '' ? $mysqlUrl['user'] : (string) get_env_var('MYSQLUSER', get_env_var('DB_USER', 'root')));
-define('DB_PASS', ($mysqlUrl['has_pass'] ?? false) ? (string) $mysqlUrl['pass'] : (string) get_env_var('MYSQLPASSWORD', get_env_var('DB_PASSWORD', get_env_var('DB_PASS', ''))));
-
-// TLS: Railway public proxy and TiDB Cloud require SSL by default.
-$sslMode = $mysqlUrl['ssl_mode'] ?? '';
-$sslHost = strtolower(DB_HOST);
-$autoSsl = $sslMode === 'REQUIRED'
-    || str_starts_with($sslMode, 'VERIFY')
-    || str_contains($sslHost, 'rlwy.net')
-    || str_contains($sslHost, 'railway.app')
-    || str_contains($sslHost, 'tidbcloud.com')
-    || DB_PORT === 4000;
-$sslDefault = ($sslMode === 'DISABLED' || !$autoSsl) ? 'false' : 'true';
-define('DB_SSL', filter_var(get_env_var('DB_SSL', $sslDefault), FILTER_VALIDATE_BOOLEAN));
-
-// VERIFY_* modes validate the certificate; Railway's REQUIRED mode does not.
-$verifyDefault = (str_starts_with($sslMode, 'VERIFY')
-    || ($sslMode === '' && str_contains($sslHost, 'tidbcloud.com'))) ? 'true' : 'false';
-define('DB_SSL_VERIFY', filter_var(get_env_var('DB_SSL_VERIFY', $verifyDefault), FILTER_VALIDATE_BOOLEAN));
-define('DB_SSL_CA', (string) get_env_var('DB_SSL_CA', ''));
+// This backend is locked to the local XAMPP MySQL instance and the tripti DB.
+// Configure only the local root password in the PHP/Apache environment if needed.
+define('DB_HOST', 'localhost');
+define('DB_PORT', 3306);
+define('DB_NAME', 'tripti');
+define('DB_USER', 'root');
+define('DB_PASS', (string) get_env_var('DB_PASS', ''));
 define('DB_PERSISTENT', filter_var(get_env_var('DB_PERSISTENT', 'false'), FILTER_VALIDATE_BOOLEAN));
 
-// CORS allowlist. Override with a comma-separated CORS_ALLOWED_ORIGINS value.
-// Wildcards are intentionally unsupported because requests send an Authorization header.
+// The frontend normally runs on Vite, but these origins also support a local
+// frontend served directly by XAMPP.
 $defaultCorsOrigins = [
     'http://localhost:5173',
     'http://127.0.0.1:5173',
-    'https://food-dalivaty-website-by-skniru.com',
-    'https://tripti-complete-food-dalivary-api-w.vercel.app',
+    'http://localhost',
+    'http://127.0.0.1',
 ];
-
-$corsOrigins = $defaultCorsOrigins;
-$configuredCors = trim((string) get_env_var('CORS_ALLOWED_ORIGINS', ''));
-if ($configuredCors === '') {
-    $configuredCors = trim((string) get_env_var('CORS_ALLOWED_ORIGIN', ''));
-}
-if ($configuredCors !== '') {
-    $corsOrigins = [];
-    foreach (explode(',', $configuredCors) as $allowedOrigin) {
-        $allowedOrigin = rtrim(trim($allowedOrigin), '/');
-        if ($allowedOrigin !== '' && $allowedOrigin !== '*') {
-            $corsOrigins[] = $allowedOrigin;
-        }
-    }
-    if (!$corsOrigins) {
-        $corsOrigins = $defaultCorsOrigins;
-    }
-}
 
 $origin = rtrim((string) ($_SERVER['HTTP_ORIGIN'] ?? ''), '/');
 header('Vary: Origin');
-if ($origin !== '' && in_array($origin, $corsOrigins, true)) {
+if ($origin !== '' && in_array($origin, $defaultCorsOrigins, true)) {
     header('Access-Control-Allow-Origin: ' . $origin);
     header('Access-Control-Allow-Credentials: true');
 }
@@ -131,32 +60,13 @@ function db_options(bool $allowPersistent = true): array
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES => false,
-        // Fail fast instead of hanging when Render cannot reach Railway.
+        // Fail quickly when the local MySQL server is stopped.
         PDO::ATTR_TIMEOUT => max(1, (int) get_env_var('DB_CONNECT_TIMEOUT', '10')),
     ];
 
     if ($allowPersistent && DB_PERSISTENT) {
         // PHP/Apache has no pool; persistent connections reuse one per worker process.
         $options[PDO::ATTR_PERSISTENT] = true;
-    }
-
-    if (DB_SSL) {
-        $caPath = DB_SSL_CA;
-        if ($caPath === '' || !file_exists($caPath)) {
-            $caPath = '';
-            foreach (['/etc/ssl/certs/ca-certificates.crt', '/etc/pki/tls/certs/ca-bundle.crt'] as $bundle) {
-                if (file_exists($bundle)) {
-                    $caPath = $bundle;
-                    break;
-                }
-            }
-        }
-        if ($caPath !== '' && file_exists($caPath)) {
-            $options[PDO::MYSQL_ATTR_SSL_CA] = $caPath;
-        }
-        if (defined('PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT')) {
-            $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = DB_SSL_VERIFY;
-        }
     }
 
     return $options;

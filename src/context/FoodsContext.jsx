@@ -11,6 +11,7 @@ export function FoodsProvider({ children }) {
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
+    setLoading(true);
     try {
       const data = await api.catalog();
       setFoods(data.foods || []);

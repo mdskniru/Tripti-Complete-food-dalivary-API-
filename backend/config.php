@@ -77,6 +77,7 @@ define('DB_PERSISTENT', filter_var(get_env_var('DB_PERSISTENT', 'false'), FILTER
 $defaultCorsOrigins = [
     'http://localhost:5173',
     'http://127.0.0.1:5173',
+    'https://food-dalivaty-website-by-skniru.com',
     'https://tripti-complete-food-dalivary-api-w.vercel.app',
 ];
 
@@ -116,11 +117,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
 }
 
 set_exception_handler(static function (Throwable $e): void {
+    error_log(sprintf('[Tripti API] Unhandled exception: %s in %s:%d', $e->getMessage(), $e->getFile(), $e->getLine()));
     if (!headers_sent()) {
         http_response_code(500);
         header('Content-Type: application/json; charset=utf-8');
     }
-    echo json_encode(['error' => 'Server error: ' . $e->getMessage()]);
+    echo json_encode(['error' => 'Server error. Check the backend logs for details.']);
 });
 
 function db_options(bool $allowPersistent = true): array

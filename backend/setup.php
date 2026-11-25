@@ -15,7 +15,8 @@ try {
         $server->exec('CREATE DATABASE IF NOT EXISTS `' . DB_NAME . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
         $pdo = db();
     } catch (Throwable $e) {
-        fail('Could not connect to database on ' . DB_HOST . ':' . DB_PORT . '. Error: ' . $dbErr->getMessage() . ' | ' . $e->getMessage(), 500);
+        error_log('[Tripti setup] Database initialization failed: ' . $dbErr->getMessage() . ' | ' . $e->getMessage());
+        fail('Database connection failed. Check the MYSQL_* settings and backend logs.', 503);
     }
 }
 

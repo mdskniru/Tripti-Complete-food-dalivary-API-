@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import FoodCard from '../components/FoodCard';
 import EmptyState from '../components/EmptyState';
 import { useFoods } from '../context/FoodsContext';
-import { API_BASE_URL } from '../utils/api';
 import { CATEGORIES } from '../utils/constants';
 
 function SearchIcon() {
@@ -33,7 +32,7 @@ function SkeletonGrid() {
 }
 
 export default function Home() {
-  const { foods, loading, error } = useFoods();
+  const { foods, loading, error, load } = useFoods();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All');
 
@@ -126,13 +125,9 @@ export default function Home() {
             <div className="card mb-6 border-red-200 bg-red-50 p-5 text-sm text-red-700">
               <p className="font-bold">Could not load the menu</p>
               <p className="mt-1">{error}</p>
-              <p className="mt-2 text-red-600">
-                Please visit{' '}
-                <a href={`${API_BASE_URL}/setup.php`} target="_blank" rel="noreferrer" className="font-semibold underline">
-                  {`${API_BASE_URL}/setup.php`}
-                </a>{' '}
-                to initialize or check the database.
-              </p>
+              <button type="button" onClick={load} className="btn-outline mt-3" disabled={loading}>
+                {loading ? 'Retrying…' : 'Retry'}
+              </button>
             </div>
           )}
 

@@ -9,7 +9,10 @@ export const setToken = (token) => {
 };
 
 async function request(path, { method = 'GET', body, auth = true } = {}) {
-  const headers = { 'Content-Type': 'application/json' };
+  const headers = { Accept: 'application/json' };
+  // Bodyless GETs do not need a JSON content type. Sending one makes browsers
+  // preflight otherwise simple catalog requests, which can fail on CORS.
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
   const token = getToken();
   if (auth && token) headers.Authorization = `Bearer ${token}`;
 

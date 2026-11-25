@@ -4,6 +4,7 @@ FROM php:8.2-apache
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     curl \
+    libcurl4-openssl-dev \
     libpng-dev \
     libonig-dev \
     libxml2-dev \
@@ -13,7 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Install and enable the PDO extensions used by the API
-RUN docker-php-ext-install pdo pdo_mysql
+RUN docker-php-ext-install curl mbstring pdo pdo_mysql
 
 # Enable Apache modules required for routing, CORS headers & Auth tokens
 RUN a2enmod rewrite headers setenvif

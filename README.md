@@ -159,14 +159,18 @@ initial admin credentials. Admins sign in at `/admin/login`.
 
 | Piece    | Host    | Required configuration |
 | -------- | ------- | ---------------------- |
-| Frontend | Vercel  | `VITE_API_URL=https://tripti-complete-food-dalivary-api.onrender.com`, then redeploy — Vite bakes `VITE_*` values at build time. |
-| Backend  | Render  | Use the root `Dockerfile`. Set `MYSQL_URL` (Railway public URL) or `MYSQLHOST`, `MYSQLPORT`, `MYSQLUSER`, `MYSQLPASSWORD`, `MYSQLDATABASE`. Render injects `PORT`; Apache binds `0.0.0.0:$PORT`. TLS turns on automatically for `*.rlwy.net`. |
-| Database | Railway | Import `backend/deploy_schema.sql`, then open `https://tripti-complete-food-dalivary-api.onrender.com/setup.php` once to seed demo data and create the admin. `setup.php` is idempotent. |
+| Frontend | Vercel  | Set `VITE_API_URL=https://tripti-complete-food-dalivary-api.onrender.com`, then redeploy — Vite bakes `VITE_*` values at build time. |
+| Backend  | Render  | Use the repository root Dockerfile with Docker runtime and no separate build/start command. Set `MYSQL_URL` (Railway public URL) or `MYSQLHOST`, `MYSQLPORT`, `MYSQLUSER`, `MYSQLPASSWORD`, `MYSQLDATABASE`. Render injects `PORT`; Apache binds `0.0.0.0:$PORT`. TLS turns on automatically for `*.rlwy.net`. |
+| Database | Railway | Keep the existing Railway database and its credentials. Do not import `backend/database.sql` into a database with data; it drops the database. `backend/deploy_schema.sql` only creates missing tables, but schema changes should be reviewed and applied deliberately. Do not use `setup.php` as a health check; it can alter schema and seed records. |
 
-CORS allows `http://localhost:5173`, `http://127.0.0.1:5173` and
-`https://tripti-complete-food-dalivary-api-w.vercel.app` by default. Override the list with a
-comma-separated `CORS_ALLOWED_ORIGINS`. Do not import `backend/database.sql` into Railway — it drops
-and recreates the database.
+The production CORS origin is `https://food-dalivaty-website-by-skniru.com` (from the repository's
+`CNAME`). Set Render's `CORS_ALLOWED_ORIGINS` to that exact origin, plus any other exact Vercel
+production hostname you use. The default also includes localhost development origins and the older
+Vercel hostname. Origins are exact and comma-separated; wildcard origins are not supported.
+
+Use `https://tripti-complete-food-dalivary-api.onrender.com/health.php` for a read-only backend and
+database check. It returns `backend: "ok"` when PHP is serving and `database: "ok"` or
+`database: "unavailable"` after a `SELECT 1` check. It never initializes or writes to the database.
 
 For Google sign-in, add the Vercel domain under **Authentication → Settings → Authorized domains**
 in the Firebase console.

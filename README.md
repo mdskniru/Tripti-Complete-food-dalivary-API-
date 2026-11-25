@@ -67,7 +67,8 @@ New restaurant and rider registrations need admin approval before they can manag
 │   ├── auth/                # signup, login, me, logout
 │   ├── config.php           # DB connection, CORS, auth helpers
 │   ├── setup.php            # creates the database, tables and demo data
-│   ├── database.sql         # reference schema
+│   ├── database.sql         # reference schema (drops the database — local use only)
+│   ├── deploy_schema.sql    # non-destructive schema for hosted MySQL
 │   ├── catalog.php          # public restaurants + foods
 │   ├── foods.php            # restaurant menu CRUD
 │   ├── restaurant.php       # open/closed toggle
@@ -97,8 +98,9 @@ Copy the `backend` folder to:
 C:\xampp\htdocs\tripti-api
 ```
 
-The folder must be named `tripti-api` so the default frontend API URL works. You can also use a
-junction instead of copying:
+The folder name only matters for local API development. The frontend calls the Render API by
+default; set `VITE_API_URL` to `http://localhost/tripti-api` to use this local copy. You can also
+use a junction instead of copying:
 
 ```bat
 mklink /J "C:\xampp\htdocs\tripti-api" "C:\path\to\this\project\backend"
@@ -116,12 +118,8 @@ You should see JSON like `{"ok":true,"message":"Tripti database is ready."}`.
 This creates the `tripti` database, all tables and the demo accounts/dishes. It is safe to run again —
 it only seeds when the `users` table is empty.
 
-If MySQL uses a password, edit `backend/config.php`:
-
-```php
-const DB_USER = 'root';
-const DB_PASS = 'your_password';
-```
+If MySQL uses a password, set `DB_USER` / `DB_PASS` (or `MYSQLUSER` / `MYSQLPASSWORD`) in the
+environment, or edit the defaults in `backend/config.php`.
 
 ### 4. Run the frontend
 
@@ -132,7 +130,8 @@ npm run dev
 
 Open `http://localhost:5173`.
 
-The API URL defaults to `http://localhost/tripti-api`. To override it, create `.env`:
+The API URL defaults to the Render backend. To override it (for example to use the local XAMPP
+API), create `.env`:
 
 ```
 VITE_API_URL=http://localhost/tripti-api
@@ -151,15 +150,26 @@ EMAILJS_PUBLIC_KEY=bWKwPmxws3pSmkNhE
 Configure the EmailJS template to send to `{{to_email}}` and include `{{otp_code}}` (or `{{passcode}}`)
 and `{{expires_in_minutes}}` in the message. Google sign-in does not use this OTP flow.
 
-<<<<<<< HEAD
 Setup adds approval fields to an existing database and keeps existing restaurant and rider accounts approved.
 The first setup also creates `admin@tripti.com` with password `123456` if there is no admin account.
 Set `TRIPTI_ADMIN_EMAIL` and `TRIPTI_ADMIN_PASSWORD` in the PHP environment before setup to use custom
 initial admin credentials. Admins sign in at `/admin/login`.
 
-=======
+## Production deployment
 
-> > > > > > > 3f90c25c489c7cc61a6e87603198fdc69dcb4302
+| Piece    | Host    | Required configuration |
+| -------- | ------- | ---------------------- |
+| Frontend | Vercel  | `VITE_API_URL=https://tripti-complete-food-dalivary-api.onrender.com`, then redeploy — Vite bakes `VITE_*` values at build time. |
+| Backend  | Render  | Use the root `Dockerfile`. Set `MYSQL_URL` (Railway public URL) or `MYSQLHOST`, `MYSQLPORT`, `MYSQLUSER`, `MYSQLPASSWORD`, `MYSQLDATABASE`. Render injects `PORT`; Apache binds `0.0.0.0:$PORT`. TLS turns on automatically for `*.rlwy.net`. |
+| Database | Railway | Import `backend/deploy_schema.sql`, then open `https://tripti-complete-food-dalivary-api.onrender.com/setup.php` once to seed demo data and create the admin. `setup.php` is idempotent. |
+
+CORS allows `http://localhost:5173`, `http://127.0.0.1:5173` and
+`https://tripti-complete-food-dalivary-api-w.vercel.app` by default. Override the list with a
+comma-separated `CORS_ALLOWED_ORIGINS`. Do not import `backend/database.sql` into Railway — it drops
+and recreates the database.
+
+For Google sign-in, add the Vercel domain under **Authentication → Settings → Authorized domains**
+in the Firebase console.
 
 ## Routes
 

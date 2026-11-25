@@ -5,29 +5,13 @@ require __DIR__ . '/config.php';
 
 $pdo = null;
 try {
-    // Attempt connecting directly to the configured database using db() (supports TiDB SSL)
+    // Attempt connecting directly to the configured database using db()
     $pdo = db();
 } catch (Throwable $dbErr) {
     // If connection failed because database doesn't exist yet, attempt to create it (e.g. local XAMPP)
     try {
         $serverDsn = 'mysql:host=' . DB_HOST . ';port=' . DB_PORT . ';charset=utf8mb4';
-        $serverOptions = [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        ];
-        if (DB_SSL) {
-            $caPath = DB_SSL_CA;
-            if ($caPath !== '' && file_exists($caPath)) {
-                $serverOptions[PDO::MYSQL_ATTR_SSL_CA] = $caPath;
-            } elseif (file_exists('/etc/ssl/certs/ca-certificates.crt')) {
-                $serverOptions[PDO::MYSQL_ATTR_SSL_CA] = '/etc/ssl/certs/ca-certificates.crt';
-            } elseif (file_exists('/etc/pki/tls/certs/ca-bundle.crt')) {
-                $serverOptions[PDO::MYSQL_ATTR_SSL_CA] = '/etc/pki/tls/certs/ca-bundle.crt';
-            } elseif (defined('PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT')) {
-                $serverOptions[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = false;
-            }
-        }
-        $server = new PDO($serverDsn, DB_USER, DB_PASS, $serverOptions);
+        $server = new PDO($serverDsn, DB_USER, DB_PASS, db_options(false));
         $server->exec('CREATE DATABASE IF NOT EXISTS `' . DB_NAME . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
         $pdo = db();
     } catch (Throwable $e) {

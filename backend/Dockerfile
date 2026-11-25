@@ -1,6 +1,6 @@
 FROM php:8.2-apache
 
-# Install system dependencies & CA certificates for TiDB Cloud SSL
+# Install system dependencies & CA certificates for Railway / TiDB Cloud SSL
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     curl \
@@ -39,6 +39,6 @@ RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh \
     && chown -R www-data:www-data /var/www/html \
     && chmod -R 755 /var/www/html
 
-EXPOSE 80 10000
+EXPOSE 5000
 
 ENTRYPOINT ["docker-entrypoint.sh"]

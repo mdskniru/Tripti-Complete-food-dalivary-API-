@@ -1,4 +1,4 @@
-const BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost/tripti-api').replace(/\/$/, '');
+const BASE_URL = (import.meta.env.VITE_API_URL || 'https://tripti-complete-food-dalivary-api.onrender.com').replace(/\/$/, '');
 const TOKEN_KEY = 'tripti_token';
 
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
@@ -21,7 +21,7 @@ async function request(path, { method = 'GET', body, auth = true } = {}) {
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw new Error(`Could not connect to the API at ${BASE_URL}. Check that Apache is running and the project backend is deployed there.`);
+    throw new Error(`Could not connect to the API at ${BASE_URL}. Check your internet connection and that the backend is running.`);
   }
 
   const data = await response.json().catch(() => ({}));

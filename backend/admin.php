@@ -16,7 +16,14 @@ function admin_page(PDO $pdo, string $countSql, string $rowsSql, array $params, 
     $total = (int) $count->fetchColumn();
 
     $rows = $pdo->prepare($rowsSql);
-    $rows->execute([...$params, $limit, ($page - 1) * $limit]);
+    foreach ($params as $index => $value) {
+        $type = is_int($value) ? PDO::PARAM_INT : (is_bool($value) ? PDO::PARAM_BOOL : ($value === null ? PDO::PARAM_NULL : PDO::PARAM_STR));
+        $rows->bindValue($index + 1, $value, $type);
+    }
+    $limitPosition = count($params) + 1;
+    $rows->bindValue($limitPosition, (int) $limit, PDO::PARAM_INT);
+    $rows->bindValue($limitPosition + 1, (int) (($page - 1) * $limit), PDO::PARAM_INT);
+    $rows->execute();
 
     return [
         'items' => $rows->fetchAll(),

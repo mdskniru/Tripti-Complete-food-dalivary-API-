@@ -171,6 +171,7 @@ Vercel hostname. Origins are exact and comma-separated; wildcard origins are not
 Use `https://tripti-complete-food-dalivary-api.onrender.com/health.php` for a read-only backend and
 database check. It returns `backend: "ok"` when PHP is serving and `database: "ok"` or
 `database: "unavailable"` after a `SELECT 1` check. It never initializes or writes to the database.
+The backend root `/` returns API information JSON; it does not perform a database check.
 
 For Google sign-in, add the Vercel domain under **Authentication → Settings → Authorized domains**
 in the Firebase console.

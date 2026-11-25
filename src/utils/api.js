@@ -27,9 +27,15 @@ async function request(path, { method = 'GET', body, auth = true } = {}) {
     throw new Error(`Could not connect to the API at ${BASE_URL}. Check your internet connection and that the backend is running.`);
   }
 
-  const data = await response.json().catch(() => ({}));
+  if (response.status === 401) setToken(null);
+  const data = await response.json().catch(() => null);
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    const detail = response.ok
+      ? 'The API returned an invalid JSON response.'
+      : `Request failed (${response.status}) with a non-JSON response.`;
+    throw new Error(detail);
+  }
   if (!response.ok) {
-    if (response.status === 401) setToken(null);
     throw new Error(data.error || `Request failed (${response.status})`);
   }
   return data;
@@ -43,7 +49,13 @@ export const api = {
   googleLogin: (payload) => request('/auth/google-login.php', { method: 'POST', body: payload }),
   me: () => request('/auth/me.php'),
   logout: () => request('/auth/logout.php', { method: 'POST' }),
-  catalog: () => request('/catalog.php', { auth: false }),
+  catalog: async () => {
+    const data = await request('/catalog.php', { auth: false });
+    if (!Array.isArray(data.foods) || !Array.isArray(data.restaurants)) {
+      throw new Error('The API returned an invalid menu response. Check the backend deployment and logs.');
+    }
+    return data;
+  },
   addFood: (payload) => request('/foods.php', { method: 'POST', body: payload }),
   updateFood: (payload) => request('/foods.php', { method: 'PATCH', body: payload }),
   deleteFood: (id) => request(`/foods.php?id=${id}`, { method: 'DELETE' }),

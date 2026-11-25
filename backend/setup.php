@@ -3,6 +3,11 @@ declare(strict_types=1);
 
 require __DIR__ . '/config.php';
 
+if (strtolower((string) get_env_var('APP_ENV', 'development')) === 'production'
+    || filter_var(get_env_var('RENDER', 'false'), FILTER_VALIDATE_BOOLEAN)) {
+    fail('Database setup is disabled in production. Import the reviewed schema through your database console.', 404);
+}
+
 $pdo = null;
 try {
     // Attempt connecting directly to the configured database using db()

@@ -1,119 +1,98 @@
-# TRIPTI – Local Food Delivery App
+# TRIPTI – Food Delivery App
 
-TRIPTI is a React + Vite + Tailwind CSS frontend with a PHP 8 and MySQL/MariaDB API. Run the PHP API and database locally with XAMPP; the frontend runs with Vite.
+TRIPTI has a React + Vite frontend and a PHP 8 PDO API. The backend supports local XAMPP MySQL/MariaDB and remote MySQL-compatible TiDB Cloud. Keep database credentials in environment settings; do not commit them.
 
 ## Features
 
-- Customers browse restaurants, search/filter dishes, sign up, log in, check out with Cash on Delivery, and track orders.
-- Restaurant owners manage their menu, opening status, and incoming orders.
-- Riders claim ready orders, update delivery status, and view delivery history.
-- Admins review partner registrations and manage customers, restaurants, riders, foods, orders, and reports.
-- Role-based authorization and bearer-token sessions are enforced by the PHP API.
-- Google sign-in remains available through the existing Firebase Authentication integration.
+- Customer signup/login, menu browsing, cart, checkout, and order tracking
+- Restaurant menu and order management
+- Rider pickup and delivery workflows
+- Admin review and management dashboards
+- Existing Firebase Google sign-in and EmailJS OTP email integrations
 
-## Requirements
+## Local XAMPP development
 
-- XAMPP with Apache, MySQL/MariaDB, PHP PDO MySQL enabled
-- Node.js and npm
+1. Start Apache and MySQL in XAMPP.
+2. Ensure `C:\xampp\htdocs\tripti-api` points to this repository's `backend` directory. The project API URL is `http://localhost/tripti-api`.
+3. The local database `tripti` has been initialized for this workspace. Inspect/manage it at `http://localhost/phpmyadmin`.
+4. From the repository root, run:
 
-## Local setup
+   ```powershell
+   npm install
+   npm run dev
+   ```
 
-### 1. Start XAMPP
+5. Open `http://localhost:5173`. The frontend defaults to the local PHP API; override `VITE_API_URL` in `.env.local` only when needed.
 
-Start **Apache** and **MySQL** from the XAMPP Control Panel. The API uses `localhost:3306`, database `tripti`, and username `root` by default. The XAMPP phpMyAdmin configuration on the development machine currently uses an empty root password. If the local root account has a password, set `DB_PASS` in the PHP/Apache environment used by XAMPP.
+Local XAMPP defaults are `localhost:3306`, database `tripti`, user `root`, and an empty password on this machine. Set `DB_PASS` in Apache's environment if the local root password changes.
 
-### 2. Expose the PHP API to Apache
+## Deploy frontend to Vercel
 
-Open PowerShell and create a junction so Apache serves this repository's `backend` folder at the expected local URL:
+1. Import this repository into Vercel as a Vite project, with the repository root as the project root.
+2. Use the build command `npm run build` and output directory `dist` (Vercel can detect these settings automatically).
+3. Set the Vercel environment variable `VITE_API_URL` to the HTTPS URL of the deployed Render API, for example `https://tripti-api.onrender.com`.
+4. Deploy. `vercel.json` routes React Router paths back to `index.html` so direct visits to dashboard routes work.
 
-```powershell
-$repoRoot = (Get-Location).Path
-New-Item -ItemType Junction -Path C:\xampp\htdocs\tripti-api -Target (Join-Path $repoRoot 'backend')
-```
+## Deploy PHP API to Render
 
-If `C:\xampp\htdocs\tripti-api` already exists, inspect it before replacing it. The API URL is `http://localhost/tripti-api/` and its read-only health endpoint is `http://localhost/tripti-api/health.php`.
+The root `Dockerfile` builds the PHP/Apache API. The included `render.yaml` defines a free Docker web service, `/health.php` health check, TiDB connection settings, and prompts for the secret/environment-specific values.
 
-### 3. Preserve and inspect the existing database
+1. Create a TiDB Cloud Starter (MySQL-compatible) instance and copy the host, prefixed username, and password from its **Connect** dialog. Starter uses port `4000` and requires TLS for public connections.
+2. Create/select the `tripti` database in TiDB Cloud, then import `backend/deploy_schema.sql` into that database. This schema creates the 13 application tables and does not delete or seed records.
+3. Connect the repository to Render as a Blueprint (or create a Docker Web Service with the repository root and root `Dockerfile`). Set:
 
-Open phpMyAdmin at `http://localhost/phpmyadmin` and inspect the existing `tripti` database, tables, and relationships before any schema operation. The application does not automatically import SQL or initialize the database.
+   | Variable | Value |
+   | --- | --- |
+   | `DB_HOST` | TiDB host from Connect dialog |
+   | `DB_PORT` | `4000` |
+   | `DB_NAME` | `tripti` |
+   | `DB_USER` | TiDB instance-prefixed user, commonly `<prefix>.root` |
+   | `DB_PASS` | TiDB password |
+   | `DB_SSL` | `true` |
+   | `DB_SSL_VERIFY` | `true` |
+   | `CORS_ALLOWED_ORIGINS` | Exact Vercel origin, e.g. `https://your-project.vercel.app` |
 
-For this local workspace, the `tripti` database has already been initialized and verified. It contains the 13 application tables, four restaurants, twelve foods, demo customer/restaurant/rider accounts, one sample order, and an admin account. The menu API and database health check are responding successfully.
+   The container includes the system CA bundle used to verify TiDB's TLS certificate. Set `DB_SSL_CA` only if you need to provide a different CA bundle path. `render.yaml` reads the runtime port from Render's `PORT` variable.
+4. Once Render deploys, check `https://<your-render-service>.onrender.com/health.php`. It should return `backend: "ok"` and `database: "ok"`.
+5. Put that Render URL into Vercel's `VITE_API_URL`, redeploy Vercel, and add the final Vercel origin to `CORS_ALLOWED_ORIGINS` if it changed.
 
-Do **not** import `backend/database.sql` into an existing database: that legacy reference file starts with `DROP DATABASE`. Do not run `backend/setup.php` against the existing database without reviewing its table upgrades and initialization behavior; it can create tables and add demo records when the users table is empty. `backend/deploy_schema.sql` and the migration SQL files are retained as schema references for deliberate local setup only. No schema migration is run by these instructions.
+If TiDB firewall rules are enabled, allow the Render service's outbound IP ranges for its selected region. Render lists them in the service's **Connect → Outbound** panel. Do not assume a single fixed IP on the free plan.
 
-If there is no existing `tripti` database and you deliberately want to initialize a new local development database, inspect `backend/setup.php` and open `http://localhost/tripti-api/setup.php` once. It creates the database/tables and adds demo records when the users table is empty. Do not run it on an existing database without first reviewing its schema-upgrade and account-sync behavior. Keep a backup before applying schema changes to data you care about.
+### Database and account data
 
-The newly initialized local demo accounts use password `123456`: customer `demo@tripti.com`, restaurant `owner@tripti.com`, rider `rider@tripti.com`, and admin `admin@tripti.com`.
+`backend/deploy_schema.sql` is schema-only. The local XAMPP `tripti` database is separate from TiDB and is not copied by deployment. If you want the existing local accounts, foods, and orders online, export their rows from phpMyAdmin and import those rows into TiDB after creating the schema; do not import `backend/database.sql`, which begins with `DROP DATABASE`.
 
-### 4. Install and run the frontend
+The public `setup.php` initializer is disabled when `APP_ENV=production` or on Render. For a new deployment, create/import the schema through TiDB's SQL tools. If importing an empty schema without accounts, create an admin account explicitly before using admin workflows.
 
-From the repository root:
+## Environment configuration
 
-```powershell
-npm install
-npm run dev
-```
+- `.env.example` is for the Vite frontend. Vite embeds `VITE_API_URL` during the build; set it in Vercel before deploying.
+- `backend/.env.example` documents PHP/Render `DB_*`, TLS, and CORS settings. Configure actual values in Render Environment settings; do not copy placeholder values as credentials.
+- CORS uses exact origins. Add the production Vercel origin and any preview origin you need; wildcards are rejected.
+- Google sign-in still requires the existing Firebase project and its authorized domain configuration. Email OTP still uses EmailJS over HTTPS.
 
-Open `http://localhost:5173`. The API client defaults to `http://localhost/tripti-api`. To override it for another local path, copy `.env.example` to `.env.local` and set `VITE_API_URL`; restart Vite after changing environment values.
+## API and project structure
 
-### 5. Optional local environment settings
+- `src/utils/api.js`: centralized frontend API URL/client
+- `backend/config.php`: PDO database connection, TLS options, and CORS
+- `backend/health.php`: read-only backend/database health endpoint
+- `backend/auth/`: signup, login, Google login, and session APIs
+- `backend/catalog.php`, `foods.php`, `orders.php`, `restaurant.php`, `admin.php`: application APIs
+- `backend/deploy_schema.sql`: non-destructive table definitions for a fresh database
+- `src/pages/` and `src/components/`: existing React screens and UI
 
-The PHP API is fixed to local `localhost:3306`, database `tripti`, and user `root`. It reads the optional `DB_PASS` environment variable if this local XAMPP installation uses a root password; the current phpMyAdmin configuration has no root password set.
+The production frontend build is `npm run build`; it outputs Vite assets to `dist/`.
 
-The email signup flow uses the existing EmailJS integration to deliver OTP codes, so that optional email delivery requires its configured EmailJS credentials and internet access. Google sign-in continues to use the existing Firebase project. Password-based local login, the API, and database do not use a hosted backend or cloud database.
+## Free-plan notes
 
-## Project structure
-
-```text
-backend/                 PHP API and local database configuration
-  auth/                  signup, login, Google login, sessions
-  config.php             local MySQL connection, CORS, auth helpers
-  health.php             read-only PHP/database health check
-  setup.php              opt-in schema/demo initialization; review before use
-  database.sql           legacy schema file; destructive to an existing DB
-  deploy_schema.sql      retained schema reference; review before use
-  migrations/            opt-in schema migrations
-src/
-  components/            shared UI components
-  context/               auth, foods, cart, orders, and notifications
-  pages/                 customer, restaurant, rider, and admin screens
-  utils/api.js           centralized frontend API client
-```
+Vercel Hobby is free for personal, non-commercial use ([plan details](https://vercel.com/docs/plans/hobby)). TiDB Cloud Starter currently includes 5 GiB row storage and 50 million request units per month for eligible instances ([quota details](https://docs.pingcap.com/tidbcloud/serverless-limitations/)). Render's free web service sleeps after 15 idle minutes and may take about a minute to wake; its filesystem is ephemeral. Render describes free instances as best for testing and hobby projects, not production ([limits](https://render.com/docs/free)). Business data is stored in TiDB rather than the Render filesystem.
 
 ## Routes
 
 | Route | Purpose |
 | --- | --- |
-| `/` | Home and public menu |
-| `/login`, `/signup` | Customer authentication |
-| `/cart`, `/checkout` | Cart and customer checkout |
-| `/order-success/:code`, `/my-orders` | Order confirmation and tracking |
-| `/restaurant/login`, `/restaurant/signup` | Restaurant authentication |
-| `/restaurant/dashboard` | Restaurant menu and order management |
-| `/rider/login`, `/rider/signup` | Rider authentication |
-| `/rider/dashboard` | Rider pickups, active deliveries, and history |
-| `/admin/login`, `/admin/dashboard` | Admin authentication and management |
-
-## API overview
-
-The frontend uses one API client in `src/utils/api.js`; it sends requests to `VITE_API_URL` or the default `http://localhost/tripti-api`.
-
-| Endpoint | Purpose |
-| --- | --- |
-| `/health.php` | Read-only API and database connection status |
-| `/auth/signup.php`, `/auth/login.php` | Password signup and login |
-| `/auth/google-login.php` | Existing Firebase Google sign-in handoff |
-| `/auth/me.php`, `/auth/logout.php` | Session lookup and logout |
-| `/catalog.php` | Public restaurants and foods |
-| `/foods.php`, `/restaurant.php` | Restaurant menu and open/closed status |
-| `/orders.php` | Place, list, and update orders |
-| `/admin.php` | Admin dashboards and management actions |
-
-Protected APIs require `Authorization: Bearer <token>`. The backend performs role checks and computes order prices from the database.
-
-## Notes
-
-- Customer carts use `localStorage`; users, foods, orders, and sessions use MySQL.
-- Restaurant-uploaded images are stored in MySQL as base64 data. Existing image URLs and assets are preserved.
-- EmailJS and Firebase are retained because the current OTP email and Google sign-in flows use them. They are not database or hosting dependencies.
-- Do not import the destructive `backend/database.sql` into a database containing data.
+| `/` | Public menu |
+| `/login`, `/signup`, `/my-orders` | Customer authentication and orders |
+| `/restaurant/login`, `/restaurant/signup`, `/restaurant/dashboard` | Restaurant workflows |
+| `/rider/login`, `/rider/signup`, `/rider/dashboard` | Rider workflows |
+| `/admin/login`, `/admin/dashboard` | Admin workflows |

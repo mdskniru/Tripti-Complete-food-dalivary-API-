@@ -24,7 +24,7 @@ async function request(path, { method = 'GET', body, auth = true } = {}) {
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw new Error(`Could not connect to the API at ${BASE_URL}. Check that XAMPP Apache and the PHP backend are running.`);
+    throw new Error(`Could not connect to the API at ${BASE_URL}. Check the backend URL and service status.`);
   }
 
   if (response.status === 401) setToken(null);
@@ -52,7 +52,7 @@ export const api = {
   catalog: async () => {
     const data = await request('/catalog.php', { auth: false });
     if (!Array.isArray(data.foods) || !Array.isArray(data.restaurants)) {
-      throw new Error('The API returned an invalid menu response. Check the local PHP backend and Apache logs.');
+      throw new Error('The API returned an invalid menu response. Check the backend API response and logs.');
     }
     return data;
   },

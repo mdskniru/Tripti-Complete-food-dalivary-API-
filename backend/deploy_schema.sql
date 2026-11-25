@@ -1,11 +1,11 @@
--- Tripti schema reference for a deliberately initialized local MySQL database.
+-- TRIPTI schema for a deliberately initialized MySQL-compatible database.
 --
 -- This file only creates missing tables (CREATE TABLE IF NOT EXISTS) and
--- never drops data. It does not create or switch databases, so run it
--- against the local database named "tripti".
+-- never drops data. It does not create or switch databases; run it after
+-- creating/selecting the database named "tripti".
 --
--- Review the existing database before running this file. It only creates
--- missing tables; it does not upgrade existing tables or create demo records.
+-- This file only creates missing tables. It does not drop tables, upgrade
+-- existing columns, or create demo records.
 
 SET NAMES utf8mb4;
 

@@ -320,7 +320,7 @@ export default function AdminDashboard() {
       if (section === 'payments' && payment) params.payment = payment;
       const result = await api.adminDashboard(section, params);
       if (!result?.overview || typeof result.overview.totalOrders !== 'number') {
-        throw new Error('The admin API returned an incomplete dashboard response. Check the local PHP backend and API configuration.');
+        throw new Error('The admin API returned an incomplete dashboard response. Check the PHP backend and API configuration.');
       }
       setData(result);
     } catch (err) {

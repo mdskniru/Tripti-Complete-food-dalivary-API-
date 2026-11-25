@@ -10,27 +10,43 @@ function get_env_var(string $key, ?string $default = null): ?string
     return ($val !== null && $val !== '') ? (string) $val : $default;
 }
 
-// This backend is locked to the local XAMPP MySQL instance and the tripti DB.
-// Configure only the local root password in the PHP/Apache environment if needed.
-define('DB_HOST', 'localhost');
-define('DB_PORT', 3306);
-define('DB_NAME', 'tripti');
-define('DB_USER', 'root');
+// Local XAMPP defaults. Render/TiDB Cloud values are supplied with DB_* env vars.
+define('DB_HOST', (string) get_env_var('DB_HOST', 'localhost'));
+define('DB_PORT', (int) get_env_var('DB_PORT', '3306'));
+define('DB_NAME', (string) get_env_var('DB_NAME', 'tripti'));
+define('DB_USER', (string) get_env_var('DB_USER', 'root'));
 define('DB_PASS', (string) get_env_var('DB_PASS', ''));
 define('DB_PERSISTENT', filter_var(get_env_var('DB_PERSISTENT', 'false'), FILTER_VALIDATE_BOOLEAN));
 
-// The frontend normally runs on Vite, but these origins also support a local
-// frontend served directly by XAMPP.
+$dbHostLower = strtolower(DB_HOST);
+$sslDefault = (DB_PORT === 4000 || str_contains($dbHostLower, 'tidbcloud.com')) ? 'true' : 'false';
+define('DB_SSL', filter_var(get_env_var('DB_SSL', $sslDefault), FILTER_VALIDATE_BOOLEAN));
+define('DB_SSL_VERIFY', filter_var(get_env_var('DB_SSL_VERIFY', 'true'), FILTER_VALIDATE_BOOLEAN));
+define('DB_SSL_CA', (string) get_env_var('DB_SSL_CA', ''));
+
+// Origins are exact and comma-separated. Set CORS_ALLOWED_ORIGINS on Render
+// to the deployed Vercel origin(s); wildcards are never accepted.
 $defaultCorsOrigins = [
     'http://localhost:5173',
     'http://127.0.0.1:5173',
     'http://localhost',
     'http://127.0.0.1',
 ];
+$corsOrigins = $defaultCorsOrigins;
+$configuredCors = trim((string) get_env_var('CORS_ALLOWED_ORIGINS', ''));
+if ($configuredCors !== '') {
+    $corsOrigins = [];
+    foreach (explode(',', $configuredCors) as $allowedOrigin) {
+        $allowedOrigin = rtrim(trim($allowedOrigin), '/');
+        if ($allowedOrigin !== '' && $allowedOrigin !== '*' && filter_var($allowedOrigin, FILTER_VALIDATE_URL)) {
+            $corsOrigins[] = $allowedOrigin;
+        }
+    }
+}
 
 $origin = rtrim((string) ($_SERVER['HTTP_ORIGIN'] ?? ''), '/');
 header('Vary: Origin');
-if ($origin !== '' && in_array($origin, $defaultCorsOrigins, true)) {
+if ($origin !== '' && in_array($origin, $corsOrigins, true)) {
     header('Access-Control-Allow-Origin: ' . $origin);
     header('Access-Control-Allow-Credentials: true');
 }
@@ -60,13 +76,48 @@ function db_options(bool $allowPersistent = true): array
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES => false,
-        // Fail quickly when the local MySQL server is stopped.
+        // Avoid hanging API workers when the configured MySQL server is unreachable.
         PDO::ATTR_TIMEOUT => max(1, (int) get_env_var('DB_CONNECT_TIMEOUT', '10')),
     ];
 
     if ($allowPersistent && DB_PERSISTENT) {
         // PHP/Apache has no pool; persistent connections reuse one per worker process.
         $options[PDO::ATTR_PERSISTENT] = true;
+    }
+
+    if (DB_SSL) {
+        $caPath = DB_SSL_CA;
+        if ($caPath !== '' && !is_file($caPath)) {
+            throw new RuntimeException('DB_SSL_CA points to a file that does not exist.');
+        }
+        if ($caPath === '') {
+            foreach ([
+                '/etc/ssl/certs/ca-certificates.crt',
+                '/etc/ssl/cert.pem',
+                '/etc/pki/tls/certs/ca-bundle.crt',
+                '/etc/ssl/ca-bundle.pem',
+            ] as $systemCaPath) {
+                if (is_file($systemCaPath)) {
+                    $caPath = $systemCaPath;
+                    break;
+                }
+            }
+        }
+
+        if ($caPath === '') {
+            throw new RuntimeException('TLS is enabled but no trusted CA bundle was found. Set DB_SSL_CA.');
+        }
+        if (!defined('PDO::MYSQL_ATTR_SSL_CA')) {
+            throw new RuntimeException('The PDO MySQL driver does not support TLS options.');
+        }
+        $options[PDO::MYSQL_ATTR_SSL_CA] = $caPath;
+
+        if (DB_SSL_VERIFY) {
+            if (!defined('PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT')) {
+                throw new RuntimeException('The PDO MySQL driver cannot verify the database TLS certificate.');
+            }
+            $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = true;
+        }
     }
 
     return $options;

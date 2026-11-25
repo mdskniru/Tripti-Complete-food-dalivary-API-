@@ -341,7 +341,10 @@ export default function AdminDashboard() {
         throw new Error('The admin API returned an incomplete dashboard response. Check the PHP backend and API configuration.');
       }
       const overviewKey = JSON.stringify([currentUser?.id || currentUser?.email || 'admin', 'overview', {}]);
-      const overview = result.overview || adminResponseCache.get(overviewKey)?.overview || cached?.overview;
+      const previousOverview = adminResponseCache.get(overviewKey)?.overview || cached?.overview || {};
+      const overview = result.overview
+        ? { ...previousOverview, ...result.overview }
+        : (Object.keys(previousOverview).length ? previousOverview : undefined);
       const updated = overview ? { ...result, overview } : result;
       adminResponseCache.delete(cacheKey);
       adminResponseCache.set(cacheKey, updated);

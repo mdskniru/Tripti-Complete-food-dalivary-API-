@@ -152,8 +152,22 @@ if ($method === 'GET') {
     $query = clean($_GET['q'] ?? '', 120);
     $status = clean($_GET['status'] ?? '', 30);
     $like = '%' . $query . '%';
-    $needsOverview = $section === 'overview';
-    $response = $needsOverview ? ['overview' => admin_counts($pdo)] : [];
+    $needsOverview = in_array($section, ['overview', ''], true);
+    if ($needsOverview) {
+        $response = ['overview' => admin_counts($pdo)];
+    } else {
+        // Keep older deployed frontends compatible without re-running the full dashboard aggregates.
+        $overview = $pdo->query(
+            "SELECT (SELECT COUNT(*) FROM orders) AS totalOrders,
+                    (SELECT COUNT(*) FROM rider WHERE status = 'pending') AS pendingRiders,
+                    (SELECT COUNT(*) FROM restaurant WHERE status = 'pending') AS pendingRestaurants"
+        )->fetch() ?: [];
+        $response = ['overview' => [
+            'totalOrders' => (int) ($overview['totalOrders'] ?? 0),
+            'pendingRiders' => (int) ($overview['pendingRiders'] ?? 0),
+            'pendingRestaurants' => (int) ($overview['pendingRestaurants'] ?? 0),
+        ]];
+    }
     if (in_array($section, ['orders', 'deliveries', 'payments', 'reports'], true)) {
         $demoLedgerAvailable = demo_payment_table_available($pdo);
     }

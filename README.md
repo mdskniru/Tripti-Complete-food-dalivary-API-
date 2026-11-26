@@ -38,7 +38,7 @@ Local XAMPP defaults are `localhost:3306`, database `tripti`, user `root`, and a
 The root `Dockerfile` builds the PHP/Apache API. The included `render.yaml` defines a free Docker web service, `/health.php` health check, TiDB connection settings, and prompts for the secret/environment-specific values.
 
 1. Create a TiDB Cloud Starter (MySQL-compatible) instance and copy the host, prefixed username, and password from its **Connect** dialog. Starter uses port `4000` and requires TLS for public connections.
-2. Create/select the `tripti` database in TiDB Cloud, then import `backend/deploy_schema.sql` into that database. This schema creates the 13 application tables and does not delete or seed records.
+2. Create/select the `tripti` database in TiDB Cloud, then import `backend/deploy_schema.sql` into that database. It creates the 13 application tables and the requested admin account, without deleting records or seeding demo customer/order data.
 3. Connect the repository to Render as a Blueprint (or create a Docker Web Service with the repository root and root `Dockerfile`). Set:
 
    | Variable | Value |
@@ -61,6 +61,8 @@ If TiDB firewall rules are enabled, allow the Render service's outbound IP range
 ### Database and account data
 
 `backend/deploy_schema.sql` is schema-only. The local XAMPP `tripti` database is separate from TiDB and is not copied by deployment. If you want the existing local accounts, foods, and orders online, export their rows from phpMyAdmin and import those rows into TiDB after creating the schema; do not import `backend/database.sql`, which begins with `DROP DATABASE`.
+
+For an existing database, apply any missing upgrades in `backend/migrations/` before deploying new API code. In particular, `backend/migrations/002_rider_commissions_inventory.sql` adds `foods.stock_quantity`, which the food menu API requires when creating menu items. Apply it to the same database configured by the backend's `DB_NAME`; the migration safely skips columns that already exist.
 
 The public `setup.php` initializer is disabled when `APP_ENV=production` or on Render. For a new deployment, create/import the schema through TiDB's SQL tools. If importing an empty schema without accounts, create an admin account explicitly before using admin workflows.
 

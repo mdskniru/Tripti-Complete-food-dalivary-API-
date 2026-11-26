@@ -5,7 +5,8 @@
 -- creating/selecting the database named "tripti".
 --
 -- This file only creates missing tables. It does not drop tables, upgrade
--- existing columns, or create demo records.
+-- existing columns, or create demo customer/order records. It adds the
+-- requested admin account only if its email is not already in use.
 
 SET NAMES utf8mb4;
 
@@ -206,3 +207,18 @@ CREATE TABLE IF NOT EXISTS api_tokens (
     CONSTRAINT fk_tokens_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
     CONSTRAINT fk_tokens_admin FOREIGN KEY (admin_id) REFERENCES admins (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Admin accounts belong in `admins`; `users.role` intentionally excludes admin.
+-- This INSERT is idempotent and preserves any existing account using this email.
+INSERT INTO admins (name, email, password_hash)
+SELECT 'Admin', 'mdskniru@gmail.com', '$2y$10$nOON71JUMdhS.bkR9gYei.8lEKdxdJ4VZQ..Z6dVCYJUhinomNDxi'
+FROM DUAL
+WHERE NOT EXISTS (
+    SELECT 1 FROM admins WHERE email = 'mdskniru@gmail.com'
+)
+AND NOT EXISTS (
+    SELECT 1 FROM account_emails WHERE email = 'mdskniru@gmail.com'
+);
+
+INSERT IGNORE INTO account_emails (email)
+SELECT email FROM admins WHERE email = 'mdskniru@gmail.com';

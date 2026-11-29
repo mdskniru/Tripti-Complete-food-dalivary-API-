@@ -503,12 +503,12 @@ export default function RestaurantDashboard() {
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        {/* Top White Box Container Featuring the TRIPTI Logo */}
+        {/* Sidebar Logo */}
         <div className="p-3">
-          <div className="flex h-[64px] items-center justify-between rounded-xl bg-white px-3 shadow-xs">
+          <div className="flex h-[64px] items-center justify-between rounded-xl px-3">
             <img src={logo} alt="TRIPTI" className="h-10 w-auto max-w-[170px] object-contain" />
             <button
-              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 lg:hidden"
+              className="rounded-lg p-1.5 text-white/75 hover:bg-white/10 lg:hidden"
               onClick={() => setSidebarOpen(false)}
               aria-label="Close menu"
             >

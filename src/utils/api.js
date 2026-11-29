@@ -1,4 +1,9 @@
-const BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost/tripti-api').replace(/\/$/, '');
+const configuredApiUrl = (import.meta.env.VITE_API_URL || '').trim();
+const isLocalApiUrl = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(configuredApiUrl);
+const defaultApiUrl = import.meta.env.DEV
+  ? 'http://localhost/tripti-api'
+  : 'https://tripti-api.onrender.com';
+const BASE_URL = (import.meta.env.PROD && isLocalApiUrl ? defaultApiUrl : configuredApiUrl || defaultApiUrl).replace(/\/$/, '');
 const TOKEN_KEY = 'tripti_token';
 
 export const getToken = () => localStorage.getItem(TOKEN_KEY);

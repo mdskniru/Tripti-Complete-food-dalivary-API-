@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import logo from '../../image.jpg';
+import logo from '../../All_Section_logo.png';
 import EmptyState from '../components/EmptyState';
 import PageLoader from '../components/PageLoader';
 import SmartImage from '../components/SmartImage';

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import logo from '../../image.jpg';
+import logo from '../../All_Section_logo.png';
 import UserAvatar from './UserAvatar';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import logo from '../../image.jpg';
+import logo from '../../All_Section_logo.png';
 import EmptyState from '../components/EmptyState';
 import OrderItems from '../components/OrderItems';
 import PageLoader from '../components/PageLoader';

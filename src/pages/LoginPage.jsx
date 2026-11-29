@@ -195,9 +195,9 @@ export default function LoginPage({ role = "customer" }) {
         <button
           type="submit"
           disabled={submitting}
-          className="btn-primary w-full"
+          className="btn-primary w-full text-xs sm:text-sm"
         >
-          {submitting ? "Signing in…" : copy.submit}
+          {submitting ? "Connecting to server, please wait..." : copy.submit}
         </button>
 
         {role === "customer" && (

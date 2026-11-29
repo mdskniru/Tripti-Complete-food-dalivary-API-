@@ -45,8 +45,15 @@ if ($configuredCors !== '') {
 }
 
 $origin = rtrim((string) ($_SERVER['HTTP_ORIGIN'] ?? ''), '/');
+$originParts = $origin !== '' ? parse_url($origin) : false;
+$originHost = is_array($originParts) ? strtolower((string) ($originParts['host'] ?? '')) : '';
+$isVercelOrigin = is_array($originParts)
+    && strtolower((string) ($originParts['scheme'] ?? '')) === 'https'
+    && !isset($originParts['port'])
+    && preg_match('/(?:^|\.)vercel\.app$/', $originHost) === 1
+    && $originHost !== 'vercel.app';
 header('Vary: Origin');
-if ($origin !== '' && in_array($origin, $corsOrigins, true)) {
+if ($origin !== '' && (in_array($origin, $corsOrigins, true) || $isVercelOrigin)) {
     header('Access-Control-Allow-Origin: ' . $origin);
     header('Access-Control-Allow-Credentials: true');
 }
@@ -176,7 +183,14 @@ function body(): array
         return $_POST;
     }
     $data = json_decode($raw, true);
-    return is_array($data) ? $data : [];
+    if (is_array($data)) {
+        return $data;
+    }
+    if (str_contains(strtolower((string) ($_SERVER['CONTENT_TYPE'] ?? '')), 'application/x-www-form-urlencoded')) {
+        parse_str($raw, $formData);
+        return is_array($formData) ? $formData : [];
+    }
+    return $_POST;
 }
 
 function clean($value, int $max = 255): string

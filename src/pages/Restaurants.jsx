@@ -5,7 +5,7 @@ import SmartImage from '../components/SmartImage';
 import { useFoods } from '../context/FoodsContext';
 
 export default function Restaurants() {
-  const { restaurants, loading, error, load } = useFoods();
+  const { restaurants, loading, connectionSlow, error, load } = useFoods();
   const [query, setQuery] = useState('');
   const filteredRestaurants = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -43,11 +43,14 @@ export default function Restaurants() {
       )}
 
       {loading ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 6 }).map((_, index) => (
-            <div key={index} className="card h-56 animate-pulse bg-white" />
-          ))}
-        </div>
+        <>
+          {connectionSlow && <p role="status" className="mb-3 text-center text-sm font-semibold text-slate-500">Connecting to server, please wait...</p>}
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, index) => (
+              <div key={index} className="card h-56 animate-pulse bg-white" />
+            ))}
+          </div>
+        </>
       ) : filteredRestaurants.length === 0 ? (
         <EmptyState
           title={query ? 'No restaurants match your search' : 'No restaurants available'}

@@ -60,7 +60,7 @@ function SkeletonGrid() {
 }
 
 export default function Home() {
-  const { foods, loading, error, load } = useFoods();
+  const { foods, loading, connectionSlow, error, load } = useFoods();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All');
 
@@ -160,7 +160,10 @@ export default function Home() {
         )}
 
         {loading ? (
-          <SkeletonGrid />
+          <>
+            {connectionSlow && <p role="status" className="mb-3 text-center text-sm font-semibold text-slate-500">Connecting to server, please wait...</p>}
+            <SkeletonGrid />
+          </>
         ) : filtered.length === 0 ? (
           <EmptyState
             title="No dishes found"

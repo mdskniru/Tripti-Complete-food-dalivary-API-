@@ -14,6 +14,7 @@ json_response([
     'health' => '/health.php',
     'endpoints' => [
         'catalog' => '/catalog.php',
+        'images' => '/image.php?type=food&id=1',
         'authentication' => '/auth/*.php',
         'foods' => '/foods.php',
         'restaurant' => '/restaurant.php',

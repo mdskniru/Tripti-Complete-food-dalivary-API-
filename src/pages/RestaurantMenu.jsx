@@ -7,12 +7,12 @@ import { useFoods } from '../context/FoodsContext';
 
 export default function RestaurantMenu() {
   const { restaurantId } = useParams();
-  const { foods, restaurants, loading, error, load } = useFoods();
+  const { foods, restaurants, loading, connectionSlow, error, load } = useFoods();
   const restaurant = restaurants.find((item) => String(item.userId ?? item.id) === String(restaurantId));
   const restaurantFoods = foods.filter((food) => String(food.restaurantId) === String(restaurant?.userId ?? restaurantId));
 
   if (loading) {
-    return <div className="container-page py-12"><PageLoader label="Loading restaurant menu…" /></div>;
+    return <div className="container-page py-12"><PageLoader label={connectionSlow ? 'Connecting to server, please wait...' : 'Loading restaurant menu…'} /></div>;
   }
 
   if (error) {

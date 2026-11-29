@@ -118,6 +118,26 @@ function locked_fail(PDO $pdo, string $message, int $status = 409): void
     fail($message, $status);
 }
 
+function fill_earnings_periods(array $rows, string $startDate, int $periodCount, string $step): array
+{
+    $byPeriod = [];
+    foreach ($rows as $row) {
+        $byPeriod[$row['period']] = $row;
+    }
+
+    $periods = [];
+    $date = new DateTimeImmutable($startDate);
+    for ($i = 0; $i < $periodCount; $i++) {
+        $period = $date->format('Y-m-d');
+        $row = $byPeriod[$period] ?? ['period' => $period, 'deliveries' => 0, 'earnings' => 0];
+        $row['deliveries'] = (int) $row['deliveries'];
+        $row['earnings'] = (float) $row['earnings'];
+        $periods[] = $row;
+        $date = $date->add(new DateInterval($step));
+    }
+    return $periods;
+}
+
 function rider_earnings_payload(PDO $pdo, int $riderId): array
 {
     $summary = $pdo->prepare("SELECT COUNT(*) AS deliveries, COALESCE(SUM(amount), 0) AS total_earnings,
@@ -129,18 +149,33 @@ function rider_earnings_payload(PDO $pdo, int $riderId): array
 
     $period = clean($_GET['earningsPeriod'] ?? 'weekly', 12);
     $period = in_array($period, ['weekly', 'monthly', 'yearly'], true) ? $period : 'weekly';
-    $dateExpr = $period === 'yearly' ? "DATE_FORMAT(created_at, '%Y-%m-01')" : ($period === 'monthly' ? 'DATE(created_at)' : "DATE_SUB(DATE(created_at), INTERVAL WEEKDAY(created_at) DAY)");
-    $start = $period === 'yearly' ? 'DATE_SUB(DATE_FORMAT(CURDATE(), \'%Y-01-01\'), INTERVAL 4 YEAR)' : ($period === 'monthly' ? 'DATE_SUB(CURDATE(), INTERVAL 29 DAY)' : 'DATE_SUB(DATE_SUB(CURDATE(), INTERVAL WEEKDAY(CURDATE()) DAY), INTERVAL 11 WEEK)');
+    $today = new DateTimeImmutable((string) $pdo->query('SELECT CURDATE()')->fetchColumn());
+    if ($period === 'yearly') {
+        $startDate = $today->modify('first day of this month')->modify('-59 months');
+        $dateExpr = "DATE_FORMAT(created_at, '%Y-%m-01')";
+        $periodCount = 60;
+        $step = 'P1M';
+    } elseif ($period === 'monthly') {
+        $startDate = $today->modify('-29 days');
+        $dateExpr = 'DATE(created_at)';
+        $periodCount = 30;
+        $step = 'P1D';
+    } else {
+        $startDate = $today->modify('monday this week')->modify('-11 weeks');
+        $dateExpr = "DATE_SUB(DATE(created_at), INTERVAL WEEKDAY(created_at) DAY)";
+        $periodCount = 12;
+        $step = 'P1W';
+    }
     $history = $pdo->prepare("SELECT {$dateExpr} AS period, COUNT(*) AS deliveries, SUM(amount) AS earnings
-        FROM rider_commissions WHERE rider_id = ? AND created_at >= {$start}
+        FROM rider_commissions WHERE rider_id = ? AND created_at >= ?
         GROUP BY period ORDER BY period");
-    $history->execute([$riderId]);
+    $history->execute([$riderId, $startDate->format('Y-m-d')]);
     return [
         'completedDeliveries' => (int) ($row['deliveries'] ?? 0),
         'totalEarnings' => (float) ($row['total_earnings'] ?? 0),
         'todayEarnings' => (float) ($row['today_earnings'] ?? 0),
         'monthlyEarnings' => (float) ($row['month_earnings'] ?? 0),
-        'history' => $history->fetchAll(),
+        'history' => fill_earnings_periods($history->fetchAll(), $startDate->format('Y-m-d'), $periodCount, $step),
     ];
 }
 

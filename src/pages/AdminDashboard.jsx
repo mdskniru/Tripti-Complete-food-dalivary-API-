@@ -99,9 +99,10 @@ function MetricCard({ title, value, sub, icon, tone = 'orange', onClick }) {
 function CountBars({ rows, labelKey = 'day', valueKey = 'orders', monthly = false }) {
   const entries = rows || [];
   if (!entries.length) return <div className="grid h-44 place-items-center"><EmptyState title="No order records yet" description="Orders will appear here when customers place them." /></div>;
+  const measure = valueKey === 'delivered' ? 'delivered orders' : 'orders';
   const max = Math.max(1, ...entries.map((row) => Number(row[valueKey] || 0)));
   const ticks = [...new Set([max, Math.ceil(max / 2), 0])];
-  return <div className="grid grid-cols-[2rem_minmax(0,1fr)] gap-2" role="img" aria-label={`${monthly ? 'Monthly' : entries.length === 12 ? 'Weekly' : 'Daily'} order counts from actual order records`}>
+  return <div className="grid grid-cols-[2rem_minmax(0,1fr)] gap-2" role="img" aria-label={`${monthly ? 'Monthly' : entries.length === 12 ? 'Weekly' : 'Daily'} ${measure} from actual order records`}>
     <div className="flex h-44 flex-col justify-between pb-6 text-right text-[10px] font-semibold text-slate-400" aria-hidden="true">{ticks.map((tick) => <span key={tick}>{tick}</span>)}</div>
     <div className="relative flex h-44 items-end gap-2 border-b border-l border-slate-200 px-1 pb-0 pt-4 sm:gap-3">
     {ticks.slice(0, -1).map((tick) => <div key={`grid-${tick}`} className="pointer-events-none absolute left-0 right-0 border-t border-dashed border-slate-100" style={{ bottom: `calc(1.5rem + ${(tick / max) * (100 - 17)}%)` }} aria-hidden="true"/>)}
@@ -111,7 +112,7 @@ function CountBars({ rows, labelKey = 'day', valueKey = 'orders', monthly = fals
       const date = row[labelKey] ? new Date(`${row[labelKey]}T12:00:00`) : null;
       const label = date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString('en', monthly ? { month: 'short', year: '2-digit' } : { weekday: 'short', day: 'numeric' }) : row[labelKey];
       return <div key={row[labelKey]} className="group flex min-w-0 flex-1 flex-col items-center justify-end gap-2">
-        <div title={`${label}: ${value} orders`} aria-label={`${label}: ${value} orders`} className={`w-full max-w-10 rounded-t-md transition-colors ${value ? 'bg-gradient-to-t from-orange-600 to-orange-400 group-hover:from-orange-700 group-hover:to-orange-500' : 'bg-slate-300'}`} style={{ height: `${percent}%` }} />
+        <div title={`${label}: ${value} ${measure}`} aria-label={`${label}: ${value} ${measure}`} className={`w-full max-w-10 rounded-t-md transition-colors ${value ? 'bg-gradient-to-t from-orange-600 to-orange-400 group-hover:from-orange-700 group-hover:to-orange-500' : 'bg-slate-300'}`} style={{ height: `${percent}%` }} />
         <span className="w-full truncate text-center text-[10px] font-semibold text-slate-500">{label}</span>
       </div>;
     })}

@@ -931,28 +931,33 @@ export default function RiderDashboard() {
 
                     <div>
                       <p className="mb-2 text-xs font-bold text-slate-500">Earnings Breakdown ({earningsPeriod})</p>
-                      {riderEarnings?.history?.length ? (
-                        <div className="flex h-44 items-end gap-3 border-b border-l border-slate-200 px-3 pb-0 pt-4">
+                      {riderEarnings?.history?.some((item) => Number(item.deliveries) > 0) ? (
+                        <div className="overflow-x-auto">
+                        <div className="flex h-44 items-end gap-3 border-b border-l border-slate-200 px-3 pb-0 pt-4" style={{ minWidth: `${riderEarnings.history.length * 34}px` }}>
                           {riderEarnings.history.map((item) => {
                             const max = Math.max(50, ...riderEarnings.history.map((entry) => Number(entry.earnings)));
                             const value = Number(item.earnings);
                             const percent = max === 0 ? 4 : Math.max(6, Math.round((value / max) * 100));
+                            const date = new Date(`${item.period}T12:00:00`);
+                            const label = Number.isNaN(date.getTime()) ? item.period : date.toLocaleDateString('en', earningsPeriod === 'yearly' ? { month: 'short', year: '2-digit' } : earningsPeriod === 'monthly' ? { day: 'numeric' } : { month: 'short', day: 'numeric' });
                             return (
                               <div key={item.period} className="flex min-w-0 flex-1 flex-col items-center justify-end gap-2 group">
                                 <span className="text-[10px] font-bold text-slate-500 opacity-0 group-hover:opacity-100 transition">
                                   {money(value)}
                                 </span>
                                 <div
-                                  title={`${item.period}: ${money(value)}`}
+                                  title={`${label}: ${money(value)} from ${item.deliveries} deliveries`}
+                                  aria-label={`${label}: ${money(value)} from ${item.deliveries} deliveries`}
                                   className={`w-full max-w-10 rounded-t-md transition ${
                                     value ? 'bg-gradient-to-t from-orange-600 to-orange-400' : 'bg-slate-200'
                                   }`}
                                   style={{ height: `${percent}%` }}
                                 />
-                                <span className="truncate text-[10px] font-semibold text-slate-500">{item.period}</span>
+                                <span className="truncate text-[10px] font-semibold text-slate-500">{label}</span>
                               </div>
                             );
                           })}
+                        </div>
                         </div>
                       ) : (
                         <div className="grid min-h-[16rem] place-items-center p-3 sm:min-h-[18rem]">

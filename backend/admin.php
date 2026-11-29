@@ -75,11 +75,19 @@ function admin_counts(PDO $pdo): array
         'Rejected' => (int) ($orderCounts['rejected'] ?? 0),
     ];
 
-    $weekly = $pdo->query(
+    $weeklyRows = $pdo->query(
         "SELECT DATE(created_at) AS day, COUNT(*) AS orders
          FROM orders WHERE created_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
          GROUP BY DATE(created_at) ORDER BY day"
     )->fetchAll();
+    $weeklyStart = $pdo->query("SELECT DATE_SUB(CURDATE(), INTERVAL 6 DAY)")->fetchColumn();
+    $weekly = array_map(static fn (array $row): array => $row + ['day' => $row['period']], fill_chart_periods(
+        array_map(static fn (array $row): array => ['period' => $row['day'], 'orders' => $row['orders']], $weeklyRows),
+        (string) $weeklyStart,
+        7,
+        'P1D',
+        ['orders' => 0]
+    ));
 
     $financials = payment_financial_summary($pdo);
     $deliveredQuantity = (int) $pdo->query(
@@ -128,19 +136,27 @@ function admin_counts(PDO $pdo): array
     ];
 }
 
-function fill_order_periods(array $rows, string $startDate, int $periodCount, int $stepDays): array
+function fill_chart_periods(array $rows, string $startDate, int $periodCount, string $step, array $defaults): array
 {
     $byDate = [];
     foreach ($rows as $row) {
         $byDate[$row['period']] = $row;
     }
     $periods = [];
-    $start = new DateTimeImmutable($startDate);
+    $date = new DateTimeImmutable($startDate);
     for ($i = 0; $i < $periodCount; $i++) {
-        $date = $start->modify('+' . ($i * $stepDays) . ' days')->format('Y-m-d');
-        $row = $byDate[$date] ?? ['period' => $date, 'orders' => 0, 'order_value' => 0, 'demo_paid_amount' => 0];
-        $row['orders'] = (int) $row['orders'];
+        $period = $date->format('Y-m-d');
+        $row = array_merge(['period' => $period], $defaults, $byDate[$period] ?? []);
+        foreach ($row as $key => $value) {
+            if ($key === 'period' || $value === null) {
+                continue;
+            }
+            $row[$key] = in_array($key, ['order_value', 'demo_paid_amount'], true)
+                ? (float) $value
+                : (int) $value;
+        }
         $periods[] = $row;
+        $date = $date->add(new DateInterval($step));
     }
     return $periods;
 }
@@ -383,14 +399,18 @@ if ($method === 'GET') {
              WHERE o.created_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY) AND o.created_at < DATE_ADD(CURDATE(), INTERVAL 1 DAY)
              GROUP BY DATE(o.created_at) ORDER BY period"
         )->fetchAll();
-        $response['dailyOrders'] = fill_order_periods($dailyRows, $dailyStart, 7, 1);
-        $response['monthlyOrders'] = $pdo->query(
-            "SELECT DATE_FORMAT(o.created_at, '%Y-%m') AS period, COUNT(DISTINCT o.id) AS orders,
+        $response['dailyOrders'] = fill_chart_periods($dailyRows, $dailyStart, 7, 'P1D', ['orders' => 0, 'order_value' => 0, 'demo_paid_amount' => null]);
+        $monthlyStart = (new DateTimeImmutable((string) $today))->modify('first day of this month')->modify('-11 months');
+        $monthlyRows = $pdo->query(
+            "SELECT DATE_FORMAT(o.created_at, '%Y-%m-01') AS period, COUNT(DISTINCT o.id) AS orders,
                     COALESCE(SUM(CASE WHEN o.status <> 'Rejected' THEN o.total ELSE 0 END), 0) AS order_value,
                     {$reportPaid} AS demo_paid_amount
              FROM orders o{$reportJoin}
-             WHERE o.created_at >= DATE_SUB(CURDATE(), INTERVAL 11 MONTH) GROUP BY DATE_FORMAT(o.created_at, '%Y-%m') ORDER BY period"
+             WHERE o.created_at >= DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 11 MONTH), '%Y-%m-01')
+               AND o.created_at < DATE_ADD(CURDATE(), INTERVAL 1 DAY)
+             GROUP BY DATE_FORMAT(o.created_at, '%Y-%m-01') ORDER BY period"
         )->fetchAll();
+        $response['monthlyOrders'] = fill_chart_periods($monthlyRows, $monthlyStart->format('Y-m-d'), 12, 'P1M', ['orders' => 0, 'order_value' => 0, 'demo_paid_amount' => null]);
         $weeklyStart = (new DateTimeImmutable((string) $today))->modify('monday this week')->modify('-11 weeks');
         $weeklyRows = $pdo->query(
             "SELECT DATE_SUB(DATE(o.created_at), INTERVAL WEEKDAY(o.created_at) DAY) AS period,
@@ -402,12 +422,15 @@ if ($method === 'GET') {
                AND o.created_at < DATE_ADD(CURDATE(), INTERVAL 1 DAY)
              GROUP BY DATE_SUB(DATE(o.created_at), INTERVAL WEEKDAY(o.created_at) DAY) ORDER BY period"
         )->fetchAll();
-        $response['weeklyOrders'] = fill_order_periods($weeklyRows, $weeklyStart->format('Y-m-d'), 12, 7);
-        $response['dailyDeliveredOrders'] = $pdo->query(
+        $response['weeklyOrders'] = fill_chart_periods($weeklyRows, $weeklyStart->format('Y-m-d'), 12, 'P1W', ['orders' => 0, 'order_value' => 0, 'demo_paid_amount' => null]);
+        $deliveredStart = (new DateTimeImmutable((string) $today))->modify('-6 days');
+        $deliveredRows = $pdo->query(
             "SELECT DATE(updated_at) AS period, COUNT(*) AS delivered
              FROM orders WHERE status = 'Delivered' AND updated_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+               AND updated_at < DATE_ADD(CURDATE(), INTERVAL 1 DAY)
              GROUP BY DATE(updated_at) ORDER BY period"
         )->fetchAll();
+        $response['dailyDeliveredOrders'] = fill_chart_periods($deliveredRows, $deliveredStart->format('Y-m-d'), 7, 'P1D', ['delivered' => 0]);
         $response['restaurantPerformance'] = $pdo->query(
             "SELECT r.Restaurant_Name AS name, COUNT(o.id) AS orders,
                     COALESCE(SUM(CASE WHEN o.status = 'Delivered' THEN 1 ELSE 0 END), 0) AS delivered

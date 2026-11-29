@@ -19,7 +19,7 @@ function CartIcon({ className = 'h-5 w-5' }) {
 
 const navLinkClass = ({ isActive }) =>
   `rounded-lg px-3 py-2 text-sm font-semibold transition ${
-    isActive ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+    isActive ? 'bg-white/15 text-white' : 'text-white/85 hover:bg-white/10 hover:text-white'
   }`;
 
 export default function Navbar() {
@@ -61,7 +61,7 @@ export default function Navbar() {
   );
 
   return (
-    <header className="sticky top-0 z-50 border-b border-slate-200 bg-white/95 backdrop-blur">
+    <header className="sticky top-0 z-50 border-b border-white/10 bg-[#080C61]/95 text-white backdrop-blur">
       <div className="container-page flex h-16 items-center justify-between gap-3">
         <Link to="/" className="flex shrink-0 items-center gap-2">
           <img src={logo} alt="Tripti logo" className="h-14 w-20 object-contain" />
@@ -78,7 +78,7 @@ export default function Navbar() {
             <button
               type="button"
               onClick={() => setPartnersOpen((open) => !open)}
-              className="flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
+              className="flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-semibold text-white/85 transition hover:bg-white/10 hover:text-white"
               aria-expanded={partnersOpen}
             >
               For Partners
@@ -112,7 +112,7 @@ export default function Navbar() {
           </div>
           <Link
             to="/cart"
-            className="relative ml-1 flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
+            className="relative ml-1 flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-white/85 transition hover:bg-white/10 hover:text-white"
           >
             <CartIcon />
             Cart
@@ -174,7 +174,7 @@ export default function Navbar() {
         </div>
 
         <div className="flex items-center gap-1 md:hidden">
-          <Link to="/cart" className="relative grid h-10 w-10 place-items-center rounded-xl text-slate-700 hover:bg-slate-50" aria-label="Cart">
+          <Link to="/cart" className="relative grid h-10 w-10 place-items-center rounded-xl text-white hover:bg-white/10" aria-label="Cart">
             <CartIcon />
             {cartBadge}
           </Link>
@@ -190,7 +190,7 @@ export default function Navbar() {
           <button
             type="button"
             onClick={() => setMenuOpen((open) => !open)}
-            className="grid h-10 w-10 place-items-center rounded-xl text-slate-700 hover:bg-slate-50"
+            className="grid h-10 w-10 place-items-center rounded-xl text-white hover:bg-white/10"
             aria-label="Toggle navigation"
             aria-expanded={menuOpen}
           >
@@ -208,32 +208,32 @@ export default function Navbar() {
       </div>
 
       {menuOpen && (
-        <div className="border-t border-slate-200 bg-white md:hidden">
+        <div className="border-t border-white/10 bg-[#080C61] md:hidden">
           <div className="container-page flex flex-col gap-0.5 py-3">
-            <Link to="/" className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+            <Link to="/" className="rounded-lg px-3 py-2 text-sm font-semibold text-white/90 hover:bg-white/10">
               Menu
             </Link>
-            <Link to="/restaurants" className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+            <Link to="/restaurants" className="rounded-lg px-3 py-2 text-sm font-semibold text-white/90 hover:bg-white/10">
               Restaurants
             </Link>
-            <p className="px-3 pb-1 pt-3 text-[11px] font-bold uppercase tracking-wide text-slate-400">For restaurants</p>
-            <Link to="/restaurant/login" className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            <p className="px-3 pb-1 pt-3 text-[11px] font-bold uppercase tracking-wide text-white/60">For restaurants</p>
+            <Link to="/restaurant/login" className="rounded-lg px-3 py-2 text-sm font-medium text-white/85 hover:bg-white/10">
               Restaurant login
             </Link>
-            <Link to="/restaurant/signup" className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            <Link to="/restaurant/signup" className="rounded-lg px-3 py-2 text-sm font-medium text-white/85 hover:bg-white/10">
               Register a restaurant
             </Link>
-            <p className="px-3 pb-1 pt-3 text-[11px] font-bold uppercase tracking-wide text-slate-400">For riders</p>
-            <Link to="/rider/login" className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            <p className="px-3 pb-1 pt-3 text-[11px] font-bold uppercase tracking-wide text-white/60">For riders</p>
+            <Link to="/rider/login" className="rounded-lg px-3 py-2 text-sm font-medium text-white/85 hover:bg-white/10">
               Rider login
             </Link>
-            <Link to="/rider/signup" className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            <Link to="/rider/signup" className="rounded-lg px-3 py-2 text-sm font-medium text-white/85 hover:bg-white/10">
               Become a rider
             </Link>
-            <Link to="/admin/login" className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            <Link to="/admin/login" className="rounded-lg px-3 py-2 text-sm font-medium text-white/85 hover:bg-white/10">
               Admin login
             </Link>
-            <Link to="/cart" className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+            <Link to="/cart" className="rounded-lg px-3 py-2 text-sm font-semibold text-white/90 hover:bg-white/10">
               Cart {count > 0 ? `(${count})` : ''}
             </Link>
             {!currentUser && (

@@ -12,7 +12,7 @@ function get_env_var(string $key, ?string $default = null): ?string
 
 // Local XAMPP defaults. Render/TiDB Cloud values are supplied with DB_* env vars.
 define('DB_HOST', (string) get_env_var('DB_HOST', 'localhost'));
-define('DB_PORT', (int) get_env_var('DB_PORT', '3306'));
+define('DB_PORT', (int) get_env_var('DB_PORT', '3307'));
 define('DB_NAME', (string) get_env_var('DB_NAME', 'tripti'));
 define('DB_USER', (string) get_env_var('DB_USER', 'root'));
 define('DB_PASS', (string) get_env_var('DB_PASS', ''));

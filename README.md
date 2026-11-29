@@ -24,7 +24,7 @@ TRIPTI has a React + Vite frontend and a PHP 8 PDO API. The backend supports loc
 
 5. Open `http://localhost:5173`. The frontend defaults to the local PHP API; override `VITE_API_URL` in `.env.local` only when needed.
 
-Local XAMPP defaults are `localhost:3306`, database `tripti`, user `root`, and an empty password on this machine. Set `DB_PASS` in Apache's environment if the local root password changes.
+Local XAMPP defaults are `localhost:3307`, database `tripti`, user `root`, and an empty password on this machine. Set `DB_PASS` in Apache's environment if the local root password changes.
 
 ## Deploy frontend to Vercel
 
